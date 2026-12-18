@@ -1,12 +1,12 @@
 # Latter OS
 
-Sistema experimental x86-64 com inicialização UEFI. O [terminal](kernel/kernel.ltr) é escrito em Latter. A entrada EFI, a transição para o kernel, o vídeo e os dispositivos usam Assembly x86-64.
+Sistema experimental x86-64 com inicialização UEFI. O [terminal](kernel/kernel.ltr) é escrito em Latter. A entrada EFI, a transição para o kernel, o vídeo, PS/2 e COM1 usam Assembly x86-64. Os drivers experimentais de Ethernet e USB usam C freestanding, sem libc.
 
 O [compilador Mailman](https://github.com/edwardzerov2/latter) é uma dependência externa. Este repositório mantém o código do sistema e gera o pacote de pendrive.
 
 ## Compilar no Linux x86-64
 
-Use GNU Make, Python 3 e GNU binutils com suporte a `i386pep` em `ld -V`. O teste de firmware também exige um compilador C. Partindo de uma pasta que ainda não contém nenhum dos dois projetos, com acesso aos repositórios privados:
+Use GCC para x86-64, GNU Make, Python 3 e GNU binutils com suporte a `i386pep` em `ld -V`. Partindo de uma pasta que ainda não contém nenhum dos dois projetos, com acesso aos repositórios privados:
 
 ```sh
 git clone git@github.com:edwardzerov2/latter.git
@@ -34,3 +34,13 @@ O console inicial aceita teclado pelo firmware. Experimente `help`, `status` e `
 ## Verificação
 
 `make test` percorre a partição FAT32 e compara o executável EFI da imagem com o binário local. Depois executa o PE com serviços de firmware, portas e vídeo simulados. Os testes rodam em Linux x86-64. Para testar com QEMU e OVMF, consulte o guia. O boot em hardware físico ainda precisa de confirmação.
+
+## Laboratório de rede e teclado USB
+
+O modo opcional `lab` ativa o suporte PCI, E1000 e UHCI depois de sair dos serviços UEFI. **Use só na VM de teste.** O comando `boot` preserva o modo anterior. Nenhum driver externo foi incorporado. O código inicial está em [drivers](drivers/).
+
+```sh
+make qemu-lab OVMF=/caminho/OVMF_CODE.fd OVMF_VARS=/caminho/OVMF_VARS.fd
+```
+
+Use arquivos CODE e VARS correspondentes da mesma versão do OVMF para x86-64. O alvo faz uma cópia descartável das variáveis. Veja [instruções e limites](docs/usb.md). A suíte `make test` verifica os modelos dos dois dispositivos e o caminho completo do binário EFI em um simulador local. O funcionamento em QEMU e em hardware físico ainda precisa de confirmação.

@@ -2,7 +2,7 @@ Dear Kernel,
 
     # Fixed-length command names are compared against the first word.
     Define Match(line: Int[], n: Int, offset: Int, size: Int): Int,
-        Keep commands: String = "helpechoclearaboutbootexithaltstatus".
+        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbping".
         If n != size, Return 0. End.
         Let i: Int = 0.
         While i < n,
@@ -15,7 +15,7 @@ Dear Kernel,
     Define Banner(): Int,
         If Native(),
             Say "Latter / kernel x86-64".
-            Say "TTY0  PS/2 + COM1    |    help para comandos".
+            Say "TTY0  console nativo  |  help para comandos".
         Otherwise,
             Say "Latter / UEFI x86-64".
             Say "TTY0  console do firmware    |    help para comandos".
@@ -31,9 +31,11 @@ Dear Kernel,
         If Match(line,k,0,4),
             Say "help  echo TEXTO  clear  about  status".
             If Native(),
+                Say "net  usb  ping  (modo lab)".
                 Say "halt  para o processador (reinicie para sair)".
             Otherwise,
                 Say "exit  volta ao firmware".
+                Say "lab   QEMU i440FX: UHCI + E1000".
                 Say "boot  inicia o kernel nativo, sem driver USB".
             End.
             Return 0.
@@ -53,6 +55,10 @@ Dear Kernel,
             Say "Latter | Mailman | x86-64 | terminal experimental".
             Return 0.
         End.
+        If Match(line,k,36,3) And Not Native(), Return 43. End.
+        If Match(line,k,39,3) And Native(), Return 44. End.
+        If Match(line,k,42,3) And Native(), Return 45. End.
+        If Match(line,k,45,4) And Native(), Return 46. End.
         If Match(line,k,18,4) And Not Native(), Return 42. End.
         If Match(line,k,22,4) And Not Native(), Return 1. End.
         If Match(line,k,26,4) And Native(),
@@ -87,7 +93,7 @@ Dear Kernel,
         If key == 13 Or key == 10,
             Put 10.
             result = Dispatch(line,count).
-            If result == 42, Return 42. End.
+            If result >= 42, Return result. End.
             If result, Return 0. End.
             count = 0.
             Put "latter> ".

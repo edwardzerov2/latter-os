@@ -52,6 +52,12 @@ native_out:
 # Poll COM1 and a translated PS/2 keyboard (scan code set 1).
 native_read:
     pause
+    cmp byte ptr [rip+lab_mode],0
+    je legacy_input
+    device_call devices_poll
+    test eax,eax
+    jnz key_ready
+legacy_input:
     cmp byte ptr [rip+has_serial], 0
     je keyboard
     mov dx, 0x3fd
@@ -61,6 +67,8 @@ native_read:
     mov dx, 0x3f8
     in al, dx
     movzx eax, al
+    ret
+key_ready:
     ret
 keyboard:
     mov dx, 0x64

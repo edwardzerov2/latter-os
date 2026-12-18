@@ -26,6 +26,7 @@ event_index: .skip 8
 key: .skip 4
 wide: .skip 4
 native_mode: .skip 1
+lab_mode: .skip 1
 .align 16
 map_key: .skip 8
 map_size: .skip 8
@@ -37,6 +38,7 @@ kernel_stack: .skip 1048576
 stack_end:
 
 .text
+.include "kernel/devices.s"
 .global efi_main
 efi_main:
     push rbp
@@ -71,7 +73,18 @@ run_shell:
 finish:
     mov rsp, [rip+stack_address]
     cmp byte ptr [rip+native_mode], 0
-    jne halt
+    je firmware_finish
+    cmp edi,44
+    jb halt
+    cmp edi,46
+    jbe query_device
+    jmp halt
+firmware_finish:
+    cmp edi,43
+    jne normal_finish
+    mov byte ptr [rip+lab_mode],1
+    jmp handoff
+normal_finish:
     cmp edi, 42
     je handoff
     mov rsp, [rip+firmware_rsp]
@@ -113,6 +126,7 @@ map_retry:
     dec ebx
     jnz map_retry
 map_failed:
+    mov byte ptr [rip+lab_mode],0
     # Boot services can be partially shut down after an exit attempt.
     # Do not use any console protocol after that attempt.
     cmp ebx, 3
@@ -126,6 +140,10 @@ native_start:
     cld
     mov byte ptr [rip+native_mode], 1
     call serial_init
+    cmp byte ptr [rip+lab_mode],0
+    je ready_tty
+    device_call devices_init
+ready_tty:
     mov al, 12
     call put_byte
     jmp run_shell

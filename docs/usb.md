@@ -26,7 +26,7 @@ O console usa ASCII e aceita até 128 caracteres por linha. Digite os comandos e
 | `boot` | Entra no kernel nativo, apenas no modo UEFI |
 | `halt` | Para a CPU no modo nativo. Não desliga a alimentação |
 
-O modo nativo usa a memória de vídeo já configurada pelo GOP para desenhar uma grade de 80 por 25 caracteres em RGB ou BGR de 32 bits, com resolução mínima de 640 por 400. Também envia a saída para COM1 em 115200 8N1. A entrada consulta COM1 e um controlador PS/2 com códigos traduzidos do conjunto 1, em teclado US. Sem framebuffer compatível, a saída nativa depende da serial. O kernel usa a memória e os mapeamentos existentes no momento da transição. Ele não tem driver USB próprio, multitarefa, tratamento geral de interrupções, sistema de arquivos ou terminais POSIX.
+O modo nativo usa a memória de vídeo já configurada pelo GOP para desenhar uma grade de 80 por 25 caracteres em RGB ou BGR de 32 bits, com resolução mínima de 640 por 400. Também envia a saída para COM1 em 115200 8N1. A entrada consulta COM1 e um controlador PS/2 com códigos traduzidos do conjunto 1, em teclado US. Sem framebuffer compatível, a saída nativa depende da serial. No modo boot o kernel usa a memória e os mapeamentos existentes no momento da transição. Nesse modo não há driver USB próprio, multitarefa, tratamento geral de interrupções, sistema de arquivos ou terminais POSIX.
 
 ## Alternativa com imagem de disco
 
@@ -36,7 +36,7 @@ O arquivo SHA256SUMS permite verificar o conteúdo extraído com `sha256sum -c S
 
 ## Compilar e verificar no repositório
 
-São necessários o compilador da Latter com suporte a Dear Kernel, GNU Make, Python 3, GNU as e GNU ld com emulação i386pep. Confira a lista de emulações com `ld -V`. O teste do host usa ainda um compilador C para o simulador de firmware. O executável EFI contém código de Latter e Assembly, sem libc ou chamadas de sistema Linux.
+São necessários GCC para x86-64, o compilador da Latter com suporte a Dear Kernel, GNU Make, Python 3, GNU as e GNU ld com emulação i386pep. Confira a lista de emulações com `ld -V`. O teste do host usa ainda um compilador C para o simulador de firmware. O executável EFI contém código de Latter, C freestanding e Assembly, sem libc ou chamadas de sistema Linux.
 
 ```sh
 make usb
@@ -54,3 +54,17 @@ make qemu-usb OVMF=/usr/share/edk2/x64/OVMF_CODE.4m.fd
 ```
 
 Use a janela gráfica durante a fase UEFI. Após `boot`, confira a janela gráfica e a serial no terminal que iniciou o QEMU.
+
+## Modo lab para QEMU
+
+Não use `lab` em máquinas físicas. O modo pressupõe um PC i440FX virtual com PCI no barramento 0, memória abaixo de 4 GiB, DMA com mapeamento identidade e sem IOMMU. O modo normal `boot` não inicializa esses drivers.
+
+1. No repositório, rode `make qemu-lab OVMF=/caminho/OVMF_CODE.fd OVMF_VARS=/caminho/OVMF_VARS.fd` com dois arquivos de firmware correspondentes.
+2. Na janela da VM, digite `lab` no console UEFI. A transição encerra os serviços do firmware. O disco USB usa uma controladora xHCI separada, destinada somente ao firmware. O teclado fica na primeira porta da controladora UHCI.
+3. Digite `usb` para consultar a configuração do teclado e `net` para verificar o link da E1000. Se o teclado não responder, tente o terminal serial do QEMU.
+4. Digite `ping` para testar exclusivamente o gateway 10.0.2.2. O teste envia ARP e aguarda uma resposta ICMP com sequência e conteúdo correspondentes. Cada consulta reinicia o prompt. Aguarde o link subir e repita se necessário.
+5. Use `halt` para parar a CPU e feche a VM.
+
+A configuração de rede usa Ethernet Intel 82540EM (8086:100e), endereço fixo 10.0.2.15/24 e gateway da rede de usuário do QEMU. Não há DHCP, DNS, TCP, Wi-Fi ou acesso geral à internet. A entrada USB cobre um único teclado HID de protocolo boot na primeira porta de uma PIIX3 UHCI (8086:7020), sem hubs, reconexão, mouse ou armazenamento. Há suporte básico a letras, números, Shift, Enter, Backspace e Ctrl+U. Não há driver nativo xHCI.
+
+O simulador testa um modelo reduzido do hardware, inclusive a digitação de comandos por relatórios HID e a resposta ICMP. Ele não valida a temporização elétrica, a compatibilidade real com o firmware ou os dispositivos virtuais do QEMU.
