@@ -50,6 +50,8 @@ test-usb: usb
 	build/usb/devices-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/fat32-test tests/fat32.c
 	build/usb/fat32-test
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/gamefile-test tests/gamefile.c
+	build/usb/gamefile-test build/usb/latter-uefi.img build/usb/GAMES/SNAKE.EFI
 
 qemu-usb: usb
 	@test -r "$(OVMF)" || { echo 'Indique o arquivo de firmware em OVMF=/caminho/OVMF_CODE.fd'; exit 1; }

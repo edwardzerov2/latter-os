@@ -7,10 +7,10 @@ static u16 fat32_u16(const u8 *p){return (u16)p[0]|((u16)p[1]<<8);}
 static u32 fat32_u32(const u8 *p){
     return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24);
 }
-static int fat32_read_root_file(struct block_device *disk,const u8 name[11],
+static int fat32_read_file(struct block_device *disk,const u8 path[][11],u32 depth,
                                 u8 *output,u32 capacity,u32 *file_size){
     u8 *sector=fat32_sector;
-    if(!disk||!disk->read_sector||disk->sector_size!=512||!name||!file_size)return 0;
+    if(!disk||!disk->read_sector||disk->sector_size!=512||!path||!depth||!file_size)return 0;
     if(!disk->read_sector(0,sector)||sector[510]!=0x55||sector[511]!=0xaa)return 0;
     u8 type=sector[450];
     if(type!=0x0b&&type!=0x0c&&type!=0xef)return 0;
@@ -25,31 +25,36 @@ static int fat32_read_root_file(struct block_device *disk,const u8 name[11],
     u32 clusters=(end-data)/spc;
     if(root>=clusters+2)return 0;
     u32 found_cluster=0,size=0,dir_cluster=root;
-    int found=0,terminated=0;
-    for(u32 chain=0;chain<clusters&&!found&&!terminated;chain++){
-        if(dir_cluster<2||dir_cluster>=clusters+2)return 0;
-        for(u32 s=0;s<spc&&!found&&!terminated;s++){
-            u32 lba=data+(dir_cluster-2)*spc+s;
-            if(lba>=end||!disk->read_sector(lba,sector))return 0;
-            for(int i=0;i<16;i++){
-                u8 *entry=sector+i*32;
-                if(entry[0]==0){terminated=1;break;}
-                if(entry[0]==0xe5||(entry[11]&0x18))continue;
-                int same=1;for(int n=0;n<11;n++)if(entry[n]!=name[n])same=0;
-                if(same){
-                    found_cluster=((u32)fat32_u16(entry+20)<<16)|fat32_u16(entry+26);
-                    size=fat32_u32(entry+28);found=1;break;
+    for(u32 level=0;level<depth;level++){
+        int found=0,terminated=0;
+        for(u32 chain=0;chain<clusters&&!found&&!terminated;chain++){
+            if(dir_cluster<2||dir_cluster>=clusters+2)return 0;
+            for(u32 s=0;s<spc&&!found&&!terminated;s++){
+                u32 lba=data+(dir_cluster-2)*spc+s;
+                if(lba>=end||!disk->read_sector(lba,sector))return 0;
+                for(int i=0;i<16;i++){
+                    u8 *entry=sector+i*32;
+                    if(entry[0]==0){terminated=1;break;}
+                    if(entry[0]==0xe5||(entry[11]&8))continue;
+                    if(!!(entry[11]&16)!=(level+1<depth))continue;
+                    int same=1;for(int n=0;n<11;n++)if(entry[n]!=path[level][n])same=0;
+                    if(same){
+                        found_cluster=((u32)fat32_u16(entry+20)<<16)|fat32_u16(entry+26);
+                        size=fat32_u32(entry+28);found=1;break;
+                    }
                 }
             }
+            if(!found&&!terminated){
+                u32 fat_lba=partition+reserved+(dir_cluster*4)/512;
+                if(fat_lba>=partition+reserved+fat_size||!disk->read_sector(fat_lba,sector))return 0;
+                dir_cluster=fat32_u32(sector+(dir_cluster*4)%512)&0x0fffffff;
+                if(dir_cluster>=0x0ffffff8)terminated=1;
+            }
         }
-        if(!found&&!terminated){
-            u32 fat_lba=partition+reserved+(dir_cluster*4)/512;
-            if(fat_lba>=partition+reserved+fat_size||!disk->read_sector(fat_lba,sector))return 0;
-            dir_cluster=fat32_u32(sector+(dir_cluster*4)%512)&0x0fffffff;
-            if(dir_cluster>=0x0ffffff8)terminated=1;
-        }
+        if(!found)return 0;
+        dir_cluster=found_cluster;
     }
-    if(!found||found_cluster<2||found_cluster>=clusters+2||size>capacity||
+    if((size && (found_cluster<2||found_cluster>=clusters+2))||size>capacity||
        (size&&!output))return 0;
     *file_size=size;
     u32 written=0,cluster=found_cluster;

@@ -19,10 +19,10 @@ int main(void){
     image[4][26]=3;image[4][28]=5;
     image[5][0]='h';image[5][1]='e';image[5][2]='l';image[5][3]='l';image[5][4]='o';
     u8 output[8]={0};u32 size=0;
-    assert(fat32_read_root_file(&disk,name,output,sizeof output,&size));
+    assert(fat32_read_file(&disk,&name,1,output,sizeof output,&size));
     assert(size==5&&!memcmp(output,"hello",5));
-    assert(!fat32_read_root_file(&disk,name,output,4,&size));
+    assert(!fat32_read_file(&disk,&name,1,output,4,&size));
     name[0]='X';
-    assert(!fat32_read_root_file(&disk,name,output,sizeof output,&size));
+    assert(!fat32_read_file(&disk,&name,1,output,sizeof output,&size));
     puts("FAT32: root lookup, cluster read and short-buffer rejection OK");
 }

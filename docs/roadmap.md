@@ -43,3 +43,7 @@ Cada etapa deve terminar com testes, documentação atualizada e um commit local
 A leitura de arquivos 8.3 na raiz já usa a interface de blocos. O teste em
 memória verifica nome ausente e capacidade insuficiente. No QEMU, o comando
 `storage` reabre o arquivo pelo nome depois de sincronizar a escrita.
+
+O leitor também aceita uma sequência de componentes FAT 8.3. Em `make test`,
+o host usa esse mesmo leitor na imagem gerada para comparar cada byte de
+`/EFI/GAMES/SNAKE.EFI` com o executável original.
