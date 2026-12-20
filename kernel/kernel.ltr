@@ -2,7 +2,7 @@ Dear Kernel,
 
     # Fixed-length command names are compared against the first word.
     Define Match(line: Int[], n: Int, offset: Int, size: Int): Int,
-        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbpingsnakestoragegamefile".
+        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbpingsnakestoragegamefilekeytest".
         If n != size, Return 0. End.
         Let i: Int = 0.
         While i < n,
@@ -32,6 +32,7 @@ Dear Kernel,
             Say "help  echo TEXTO  clear  about  status".
             If Native(),
                 Say "net  usb  ping  (modo lab)".
+                Say "keytest espera uma tecla por 500 ms".
                 Say "gamefile (lab) le Snake e mostra tamanho em bytes".
                 Say "storage (lab) grava e relê na FAT32 via UHCI".
                 Say "halt  para o processador (reinicie para sair)".
@@ -63,6 +64,12 @@ Dear Kernel,
         If Match(line,k,39,3) And Native(), Return 44. End.
         If Match(line,k,42,3) And Native(), Return 45. End.
         If Match(line,k,45,4) And Native(), Return 46. End.
+        If Match(line,k,69,7) And Native(),
+            Say "Tecla? (500 ms)".
+            Keep key: Int = Ask(500).
+            If key == -2, Say "Tempo esgotado.". Otherwise, Say key. End.
+            Return 0.
+        End.
         If Match(line,k,61,8) And Native(), Return 50. End.
         If Match(line,k,49,5) And Not Native(), Return 47. End.
         If Match(line,k,54,7),

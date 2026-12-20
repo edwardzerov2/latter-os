@@ -45,7 +45,7 @@ make usb
 make test-usb
 ```
 
-O alvo `Dear Kernel,` aceita `Native()` para consultar o modo, `Ask()` bloqueante, `Ask(ms)` com tempo limite enquanto os serviços UEFI estão ativos, `Put`, `Say` e retorno para o controlador do terminal. Depois de `ExitBootServices`, a leitura nativa permanece bloqueante. O alvo não aceita importação Math. O código 42 solicita a transição de UEFI para o kernel. O Makefile chama o compilador externo e monta o resultado com os drivers locais deste repositório. Consulte o README para configurar LATTER_DIR ou LATTERC.
+O alvo `Dear Kernel,` aceita `Native()` para consultar o modo, `Ask()` bloqueante, `Ask(ms)` com tempo limite no firmware e no kernel deste repositório, `Put`, `Say` e retorno para o controlador do terminal. No kernel, `Ask(ms)` consulta a entrada e usa o PIT entre consultas. Retorna -2 ao esgotar o prazo. O comando `keytest` aguarda uma tecla por 500 ms. O alvo não aceita importação Math. O código 42 solicita a transição de UEFI para o kernel. O Makefile chama o compilador externo e monta o resultado com os drivers locais deste repositório. Consulte o README para configurar LATTER_DIR ou LATTERC.
 
 O teste local percorre as cadeias FAT, compara o binário e carrega o PE em endereço diferente da base preferida. O simulador de Linux x86-64 fornece serviços UEFI e simula portas e framebuffer. Só execute o teste com o binário produzido a partir de fontes confiáveis. Ele não valida a inicialização em firmware real.
 

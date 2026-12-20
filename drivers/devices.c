@@ -37,3 +37,6 @@ int devices_poll(void){
 int devices_usb(void){return usb_ready;}
 int devices_link(void){return net_ready && (REG(8)&2);}
 int devices_ping(void){return ping_gateway();}
+
+// One polling interval for timed native console reads.
+void devices_wait_tick(void){wait_ms(1);}
