@@ -90,6 +90,10 @@ finish:
     je native_storage_check
     cmp edi,53
     je native_list_root
+    cmp edi,56
+    je native_list_efi
+    cmp edi,57
+    je native_list_games
     jmp halt
 firmware_finish:
     cmp edi,43
@@ -103,6 +107,10 @@ normal_finish:
     je storage_check
     cmp edi,52
     je firmware_list_root
+    cmp edi,54
+    je firmware_list_efi
+    cmp edi,55
+    je firmware_list_games
     cmp edi, 42
     je handoff
     mov rsp, [rip+firmware_rsp]
@@ -248,9 +256,17 @@ native_storage_check:
     call write_all
     jmp run_shell
 native_list_root:
+    xor edx, edx
+    jmp native_list_dir
+native_list_efi:
+    mov edx, 1
+    jmp native_list_dir
+native_list_games:
+    mov edx, 2
+native_list_dir:
     lea rdi, [rip+native_list_buffer]
     mov esi, 2048
-    device_call devices_list_root
+    device_call devices_list_dir
     cmp eax, -2
     je .empty_list
     test eax, eax

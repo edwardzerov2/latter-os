@@ -13,6 +13,10 @@ snake_path:
     .short 92,69,70,73,92,71,65,77,69,83,92,83,78,65,75,69,46,69,70,73,0
 data_path:
     .short 92,76,65,84,84,69,82,46,68,65,84,0
+efi_dir_path:
+    .short 92,69,70,73,0
+games_dir_path:
+    .short 92,69,70,73,92,71,65,77,69,83,0
 data_record: .ascii "Latter OS storage OK.\n"
 .equ data_record_len, .-data_record
 open_error: .ascii "Nao foi possivel abrir EFI/GAMES/SNAKE.EFI.\n"
@@ -25,7 +29,7 @@ storage_ok: .ascii "Armazenamento: gravado e relido.\n"
 .equ storage_ok_len, .-storage_ok
 storage_error: .ascii "Falha ao gravar ou reler EFI/LATTER.DAT.\n"
 .equ storage_error_len, .-storage_error
-list_error: .ascii "Falha ao listar a raiz FAT32.\n"
+list_error: .ascii "Falha ao listar o diretorio FAT32.\n"
 .equ list_error_len, .-list_error
 list_empty: .ascii "Diretorio vazio.\n"
 .equ list_empty_len, .-list_empty
@@ -48,10 +52,22 @@ list_size: .skip 8
 list_info: .skip 512
 list_name: .skip 256
 list_count: .skip 8
+list_path: .skip 8
+list_dir: .skip 8
 
 .text
 # Read EFI_FILE_INFO records from the boot volume's root directory.
 firmware_list_root:
+    mov qword ptr [rip+list_path], 0
+    jmp firmware_list_begin
+firmware_list_efi:
+    lea rax, [rip+efi_dir_path]
+    mov [rip+list_path], rax
+    jmp firmware_list_begin
+firmware_list_games:
+    lea rax, [rip+games_dir_path]
+    mov [rip+list_path], rax
+firmware_list_begin:
     push r12
     push r13
     push r14
@@ -59,6 +75,7 @@ firmware_list_root:
     mov qword ptr [rip+loaded_image], 0
     mov qword ptr [rip+file_system], 0
     mov qword ptr [rip+volume_root], 0
+    mov qword ptr [rip+list_dir], 0
     mov qword ptr [rip+list_count], 0
     mov rcx, [rip+image_handle]
     lea rdx, [rip+loaded_image_guid]
@@ -85,9 +102,25 @@ firmware_list_root:
     firmware 8
     test rax, rax
     jnz .failed
+    mov rax, [rip+list_path]
+    test rax, rax
+    jz .use_root
+    mov rcx, [rip+volume_root]
+    lea rdx, [rip+list_dir]
+    mov r8, rax
+    mov r9d, 1
+    xor r10d, r10d
+    mov rax, rcx
+    firmware 8
+    test rax, rax
+    jnz .failed
+    jmp .next
+.use_root:
+    mov rax, [rip+volume_root]
+    mov [rip+list_dir], rax
 .next:
     mov qword ptr [rip+list_size], 512
-    mov rcx, [rip+volume_root]
+    mov rcx, [rip+list_dir]
     lea rdx, [rip+list_size]
     lea r8, [rip+list_info]
     mov rax, rcx
@@ -139,6 +172,12 @@ firmware_list_root:
     inc qword ptr [rip+list_count]
     jmp .next
 .done:
+    mov rcx, [rip+list_dir]
+    cmp rcx, [rip+volume_root]
+    je .close_root
+    mov rax, rcx
+    firmware 16
+.close_root:
     mov rcx, [rip+volume_root]
     mov rax, rcx
     firmware 16
@@ -155,6 +194,14 @@ firmware_list_root:
     pop r12
     jmp run_shell
 .failed:
+    mov rcx, [rip+list_dir]
+    test rcx, rcx
+    jz .close_failed_root
+    cmp rcx, [rip+volume_root]
+    je .close_failed_root
+    mov rax, rcx
+    firmware 16
+.close_failed_root:
     mov rcx, [rip+volume_root]
     test rcx, rcx
     jz .message

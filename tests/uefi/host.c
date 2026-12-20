@@ -70,12 +70,13 @@ static Entry load(void) {
 }
 
 static void *table[16], *bs[41], *in[3], *out[7], *gop[4];
-static void *loaded[4], *fs[2], *root[11], *file[11];
+static void *loaded[4], *fs[2], *root[11], *file[11], *dir[11];
 static void *device=(void*)0x1234, *child=(void*)0x5678;
 static B persisted[64];
 static U persisted_size,persisted_pos;
 static int data_open;
 static int directory_index;
+static int directory_kind;
 static D pixels[656*480], info[]={0,640,480,1,0,0,0,0,656};
 static U mode[]={1,(U)info,sizeof info,(U)pixels,sizeof pixels};
 static const char *keys;
@@ -112,17 +113,19 @@ static EFI U handle(void *image,void *guid,void **result){
     return 0;
 }
 static EFI U open_volume(void *self,void **result){
-    assert(self==fs && !exited);directory_index=0;*result=root;return 0;
+    assert(self==fs && !exited);directory_index=0;directory_kind=0;*result=root;return 0;
 }
 static EFI U read_directory(void *self,U *size,void *buffer){
-    assert(self==root && !exited && *size>=112);
-    if(directory_index==2){*size=0;return 0;}
-    const char *name=directory_index++?"LATTER.DAT":"EFI";
+    assert((self==root||self==dir) && !exited && *size>=112);
+    static const char *names[][2]={{"EFI","LATTER.DAT"},{"BOOT","GAMES"},{"SNAKE.EFI",NULL}};
+    const char *name=directory_index<2?names[directory_kind][directory_index]:NULL;
+    if(!name){*size=0;return 0;}
+    directory_index++;
     B *info=buffer;
     memset(info,0,*size);
     U len=80+2*(strlen(name)+1);
     memcpy(info,&len,8);
-    if(name[0]=='E')info[72]=16;
+    if(!strcmp(name,"EFI")||!strcmp(name,"BOOT")||!strcmp(name,"GAMES"))info[72]=16;
     for(size_t i=0;i<=strlen(name);i++)info[80+i*2]=name[i];
     *size=len;
     return 0;
@@ -132,6 +135,13 @@ static EFI U open_file(void *self,void **result,W *path,U mode,U attr){
                             83,78,65,75,69,46,69,70,73,0};
     static const W data[]={92,76,65,84,84,69,82,46,68,65,84,0};
     assert(self==root && !exited);
+    if(path[1]=='E' && (path[4]==0 || (path[10]==0 && path[5]=='G'))){
+        assert(mode==1 && !attr);
+        directory_kind=path[4]==0?1:2;
+        directory_index=0;
+        *result=dir;
+        return 0;
+    }
     if(path[1]=='E'){
         assert(mode==1 && !attr);
         for(unsigned i=0;i<sizeof snake/sizeof snake[0];i++)assert(path[i]==snake[i]);
@@ -144,7 +154,7 @@ static EFI U open_file(void *self,void **result,W *path,U mode,U attr){
     *result=file;return 0;
 }
 static EFI U close_file(void *self){
-    assert((self==root||self==file) && !exited);return 0;
+    assert((self==root||self==file||self==dir) && !exited);return 0;
 }
 static EFI U read_file(void *self,U *size,void *buffer){
     assert(self==file && !exited);
@@ -235,14 +245,17 @@ int main(int argc,char **argv){
     bs[32]=watchdog;bs[12]=waitkey;bs[40]=locate;bs[7]=getmap;bs[29]=leave;
     bs[19]=handle;bs[25]=load_image;bs[26]=start_image;bs[28]=unload_image;
     loaded[3]=device;fs[1]=open_volume;root[1]=open_file;root[2]=close_file;root[4]=read_directory;
+    dir[2]=close_file;dir[4]=read_directory;
     file[2]=close_file;file[4]=read_file;file[5]=write_file;
     file[7]=set_position;file[10]=flush_file;
     gop[3]=mode;
     Entry entry=load();
-    keys="help\rstatus\rfetch\rls\recho abx\bc\rfoo\025echo ok\runknown\rclear\rstorage\rsnake\rexit\r";
+    keys="help\rstatus\rfetch\rls\rls EFI\rls EFI/GAMES\recho abx\bc\rfoo\025echo ok\runknown\rclear\rstorage\rsnake\rexit\r";
     assert(entry(table,table)==0 && !*keys && !exited && clears==2);
     assert(strstr(display,"UEFI ativo") && strstr(display,"Architecture: x86-64") &&
-        strstr(display,"EFI/\r\nLATTER.DAT\r\n") && strstr(display,"\r\nabc\r\n") &&
+        strstr(display,"EFI/\r\nLATTER.DAT\r\n") &&
+        strstr(display,"BOOT/\r\nGAMES/\r\n") && strstr(display,"SNAKE.EFI\r\n") &&
+        strstr(display,"\r\nabc\r\n") &&
         strstr(display,"\r\nok\r\n") && strstr(display,"Comando desconhecido"));
     assert(started==1 && unloaded==1);
     assert(persisted_size==22 && !memcmp(persisted,"Latter OS storage OK.\n",22));

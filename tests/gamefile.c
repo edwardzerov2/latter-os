@@ -29,6 +29,14 @@ int main(int argc,char **argv){
     static const u8 path[][11]={{'E','F','I',' ',' ',' ',' ',' ',' ',' ',' '},
         {'G','A','M','E','S',' ',' ',' ',' ',' ',' '},
         {'S','N','A','K','E',' ',' ',' ','E','F','I'}};
+    listed=fat32_list_dir(&disk,path,1,listing,sizeof listing-1);
+    assert(listed>0 && listed<(int)sizeof listing);
+    listing[listed]=0;
+    assert(strstr((char*)listing,"GAMES/\n"));
+    listed=fat32_list_dir(&disk,path,2,listing,sizeof listing-1);
+    assert(listed>0 && listed<(int)sizeof listing);
+    listing[listed]=0;
+    assert(strstr((char*)listing,"SNAKE.EFI\n"));
     u32 size=0;
     assert(fat32_read_file(&disk,path,3,actual,length,&size));
     assert(size==(u32)length && memcmp(expected,actual,size)==0);
