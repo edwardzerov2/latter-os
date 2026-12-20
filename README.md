@@ -29,7 +29,7 @@ A versão de referência da linguagem é [05254b5](https://github.com/edwardzero
 
 O arquivo `build/usb/Latter-USB.zip` contém a pasta EFI, a imagem FAT32 de 64 MiB, o guia e as somas SHA-256. Veja o [guia do pendrive](docs/usb.md) antes de usar a mídia.
 
-O console inicial aceita teclado pelo firmware. `snake` carrega `EFI/GAMES/SNAKE.EFI` do volume de boot; `storage` grava e relê `EFI/LATTER.DAT` via UEFI. No modo `lab`, o kernel também enumera um dispositivo USB Mass Storage na segunda porta UHCI, acessa FAT32 e grava/relê `LATTER.DAT` por SCSI Bulk-Only. Esse caminho nativo ainda é inicial: suporta o volume FAT32 de teste e o arquivo de demonstração, não é um filesystem geral.
+O console inicial aceita teclado pelo firmware. `snake` carrega `EFI/GAMES/SNAKE.EFI` do volume de boot; `storage` grava e relê `EFI/LATTER.DAT` via UEFI. No modo `lab`, o kernel também enumera um dispositivo USB Mass Storage na segunda porta UHCI, acessa FAT32 e grava/relê `LATTER.DAT` por SCSI Bulk-Only. Esse caminho nativo ainda é inicial: suporta o volume FAT32 de teste e o arquivo de demonstração, não é um filesystem geral. O [roadmap](docs/roadmap.md) registra as próximas etapas.
 
 ## Verificação
 
