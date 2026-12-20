@@ -1,13 +1,13 @@
 # Latter USB · UEFI x86-64
 
-O pacote inicia uma aplicação EFI com um terminal interativo e um kernel experimental opcional. O código não instala nada no computador e não contém rotinas de gravação em disco. Não há persistência entre reinícios. O binário é experimental, não assinado e destinado a um PC de teste. Firmware com Secure Boot ativo pode recusá-lo. Não há suporte a BIOS legado, UEFI de 32 bits ou ARM.
+O pacote inicia uma aplicação EFI com terminal interativo e um kernel experimental. No console UEFI, `snake` carrega o jogo do volume e `storage` grava e relê `EFI/LATTER.DAT`. No kernel nativo, o modo `lab` inicializa UHCI, enumera USB Mass Storage na segunda porta e grava/relê `LATTER.DAT` em FAT32 usando SCSI Bulk-Only. O driver ainda cobre o layout de teste, não um filesystem geral. Os comandos alteram a imagem de disco; teste no QEMU antes de usar mídia física. O binário é experimental e não assinado. Firmware com Secure Boot pode recusá-lo. Não há suporte a BIOS legado, UEFI de 32 bits ou ARM.
 
 ## Teste com teclado USB
 
 1. Use um pendrive vazio, já formatado em FAT32. Guarde uma cópia de qualquer conteúdo importante antes de preparar a mídia. Não use a partição EFI do computador.
 2. Extraia o ZIP em uma pasta. Copie somente a pasta **EFI** para a raiz do pendrive. O caminho deve ficar **EFI/BOOT/BOOTX64.EFI**. Se já houver uma pasta EFI, preserve-a e use outra mídia.
 3. Ejete o pendrive, reinicie e escolha a entrada UEFI correspondente ao dispositivo no menu temporário de inicialização.
-4. Ao ver `latter>`, digite `help`, `status` e `echo ola`. Use Backspace para apagar um caractere e Ctrl+U para limpar a linha caso o firmware repasse essa combinação. Use `exit` para devolver o controle ao firmware.
+4. Ao ver `latter>`, digite `help`, `status`, `echo ola`, `storage` e `snake`. Use WASD para jogar e Q para sair. Use Backspace para apagar um caractere e Ctrl+U para limpar a linha caso o firmware repasse essa combinação. Use `exit` para devolver o controle ao firmware.
 
 O console usa ASCII e aceita até 128 caracteres por linha. Digite os comandos em minúsculas. O firmware controla o vídeo e a entrada USB nessa fase.
 
@@ -22,15 +22,17 @@ O console usa ASCII e aceita até 128 caracteres por linha. Digite os comandos e
 | `echo texto` | Repete os bytes ASCII da mensagem |
 | `clear` | Limpa a tela e reapresenta o cabeçalho |
 | `about` | Identifica o projeto |
+| `snake` | Carrega e executa `EFI/GAMES/SNAKE.EFI` do volume de boot |
+| `storage` | Grava e relê `EFI/LATTER.DAT` no volume de boot |
 | `exit` | Retorna ao firmware, apenas no modo UEFI |
 | `boot` | Entra no kernel nativo, apenas no modo UEFI |
 | `halt` | Para a CPU no modo nativo. Não desliga a alimentação |
 
-O modo nativo usa a memória de vídeo já configurada pelo GOP para desenhar uma grade de 80 por 25 caracteres em RGB ou BGR de 32 bits, com resolução mínima de 640 por 400. Também envia a saída para COM1 em 115200 8N1. A entrada consulta COM1 e um controlador PS/2 com códigos traduzidos do conjunto 1, em teclado US. Sem framebuffer compatível, a saída nativa depende da serial. No modo boot o kernel usa a memória e os mapeamentos existentes no momento da transição. Nesse modo não há driver USB próprio, multitarefa, tratamento geral de interrupções, sistema de arquivos ou terminais POSIX.
+O modo nativo usa a memória de vídeo já configurada pelo GOP para desenhar uma grade de 80 por 25 caracteres em RGB ou BGR de 32 bits, com resolução mínima de 640 por 400. Também envia a saída para COM1 em 115200 8N1. A entrada consulta COM1 e um controlador PS/2 com códigos traduzidos do conjunto 1, em teclado US. No modo `lab`, o UHCI também atende o teclado HID da primeira porta e USB Mass Storage da segunda. Sem framebuffer compatível, a saída nativa depende da serial. O kernel ainda não tem xHCI, hubs USB, multitarefa ou tratamento geral de interrupções.
 
 ## Alternativa com imagem de disco
 
-`latter-uefi.img` é uma imagem bruta de 64 MiB com tabela MBR, partição EFI de tipo EF e FAT32. A imagem pressupõe setores lógicos de 512 bytes. Também pode ser aberta em uma máquina virtual UEFI. Para gravar com uma ferramenta de restauração de imagens, verifique o modelo e a capacidade do pendrive de destino. **Restaurar a imagem substitui as partições e os dados desse dispositivo.** Copiar o arquivo .img como arquivo comum não prepara a mídia.
+`latter-uefi.img` é uma imagem bruta de 64 MiB com tabela MBR, partição EFI de tipo EF e FAT32. A imagem pressupõe setores lógicos de 512 bytes. Também pode ser aberta em uma máquina virtual UEFI. Para exercitar a geometria de uma mídia anunciada como 32 GB, `make test-image-32g` cria `build/usb/latter-uefi-32g.img`, uma imagem esparsa de 30 GB decimais com clusters de 4 KiB; `make qemu-usb-32g OVMF=/caminho/OVMF.4m.fd` inicia essa imagem no QEMU. Ela deixa uma margem para diferenças de capacidade entre fabricantes. O arquivo esparso ocupa no disco apenas os dados que foram escritos, mas o espaço lógico livre do volume continua próximo de 30 GB. Para gravar uma imagem em um pendrive real, verifique o modelo e a capacidade do destino. **Restaurar a imagem substitui as partições e os dados desse dispositivo.** Copiar o arquivo .img como arquivo comum não prepara a mídia.
 
 O arquivo SHA256SUMS permite verificar o conteúdo extraído com `sha256sum -c SHA256SUMS` na pasta do ZIP.
 
@@ -43,28 +45,28 @@ make usb
 make test-usb
 ```
 
-O alvo `Dear Kernel,` aceita `Native()` para consultar o modo, `Ask()` bloqueante, `Put`, `Say` e retorno para o controlador do terminal. Não aceita importação Math nem leitura com tempo de espera. O código 42 solicita a transição de UEFI para o kernel. O Makefile chama o compilador externo e monta o resultado com os drivers locais deste repositório. Consulte o README para configurar LATTER_DIR ou LATTERC.
+O alvo `Dear Kernel,` aceita `Native()` para consultar o modo, `Ask()` bloqueante, `Ask(ms)` com tempo limite enquanto os serviços UEFI estão ativos, `Put`, `Say` e retorno para o controlador do terminal. Depois de `ExitBootServices`, a leitura nativa permanece bloqueante. O alvo não aceita importação Math. O código 42 solicita a transição de UEFI para o kernel. O Makefile chama o compilador externo e monta o resultado com os drivers locais deste repositório. Consulte o README para configurar LATTER_DIR ou LATTERC.
 
 O teste local percorre as cadeias FAT, compara o binário e carrega o PE em endereço diferente da base preferida. O simulador de Linux x86-64 fornece serviços UEFI e simula portas e framebuffer. Só execute o teste com o binário produzido a partir de fontes confiáveis. Ele não valida a inicialização em firmware real.
 
-Para um teste com QEMU e OVMF instalados, aponte OVMF para o firmware x86-64 disponível na máquina. Exemplo para um caminho possível no Arch:
+Para testar com QEMU e OVMF, aponte o alvo para a imagem combinada do firmware x86-64. O disco dentro de `build/usb` é gravável e descartável:
 
 ```sh
-make qemu-usb OVMF=/usr/share/edk2/x64/OVMF_CODE.4m.fd
+make qemu-usb OVMF=/usr/share/edk2/x64/OVMF.4m.fd
 ```
 
-Use a janela gráfica durante a fase UEFI. Após `boot`, confira a janela gráfica e a serial no terminal que iniciou o QEMU.
+Digite `storage` antes de `lab` para testar o arquivo via UEFI. Depois digite `lab` para entrar no kernel nativo e `storage` para gravar e reler `LATTER.DAT` pela USB Mass Storage e FAT32 nativas. O arquivo sobrevive a reinícios do QEMU. `snake` continua carregando o jogo pelo UEFI; o acesso nativo a arquivos de jogos ainda não está ligado ao loader. A saída do QEMU inclui o console serial. O comando `boot` inicia o kernel sem os drivers do modo lab.
 
 ## Modo lab para QEMU
 
 Não use `lab` em máquinas físicas. O modo pressupõe um PC i440FX virtual com PCI no barramento 0, memória abaixo de 4 GiB, DMA com mapeamento identidade e sem IOMMU. O modo normal `boot` não inicializa esses drivers.
 
 1. No repositório, rode `make qemu-lab OVMF=/caminho/OVMF_CODE.fd OVMF_VARS=/caminho/OVMF_VARS.fd` com dois arquivos de firmware correspondentes.
-2. Na janela da VM, digite `lab` no console UEFI. A transição encerra os serviços do firmware. O disco USB usa uma controladora xHCI separada, destinada somente ao firmware. O teclado fica na primeira porta da controladora UHCI.
-3. Digite `usb` para consultar a configuração do teclado e `net` para verificar o link da E1000. Se o teclado não responder, tente o terminal serial do QEMU.
+2. Na janela da VM, digite `lab` no console UEFI. A transição encerra os serviços do firmware. O teclado USB fica na primeira porta da UHCI e o disco USB na segunda.
+3. Digite `usb` para consultar a configuração do teclado, `net` para verificar a E1000 e `storage` para gravar e reler o arquivo FAT32. Se o teclado não responder, tente o terminal serial do QEMU.
 4. Digite `ping` para testar exclusivamente o gateway 10.0.2.2. O teste envia ARP e aguarda uma resposta ICMP com sequência e conteúdo correspondentes. Cada consulta reinicia o prompt. Aguarde o link subir e repita se necessário.
 5. Use `halt` para parar a CPU e feche a VM.
 
-A configuração de rede usa Ethernet Intel 82540EM (8086:100e), endereço fixo 10.0.2.15/24 e gateway da rede de usuário do QEMU. Não há DHCP, DNS, TCP, Wi-Fi ou acesso geral à internet. A entrada USB cobre um único teclado HID de protocolo boot na primeira porta de uma PIIX3 UHCI (8086:7020), sem hubs, reconexão, mouse ou armazenamento. Há suporte básico a letras, números, Shift, Enter, Backspace e Ctrl+U. Não há driver nativo xHCI.
+A configuração de rede usa Ethernet Intel 82540EM (8086:100e), endereço fixo 10.0.2.15/24 e gateway da rede de usuário do QEMU. Não há DHCP, DNS, TCP, Wi-Fi ou acesso geral à internet. O UHCI cobre teclado HID boot na primeira porta e Mass Storage Bulk-Only na segunda, sem hubs, reconexão ou xHCI. A camada FAT32 nativa grava um arquivo na primeira entrada livre do primeiro setor do diretório raiz, com clusters de 512 bytes ou mais; ainda não oferece navegação de diretórios nem leitura genérica de arquivos. Há suporte básico a letras, números, Shift, Enter, Backspace e Ctrl+U.
 
 O simulador testa um modelo reduzido do hardware, inclusive a digitação de comandos por relatórios HID e a resposta ICMP. Ele não valida a temporização elétrica, a compatibilidade real com o firmware ou os dispositivos virtuais do QEMU.

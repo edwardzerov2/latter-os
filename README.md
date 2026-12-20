@@ -29,11 +29,13 @@ A versão de referência da linguagem é [05254b5](https://github.com/edwardzero
 
 O arquivo `build/usb/Latter-USB.zip` contém a pasta EFI, a imagem FAT32 de 64 MiB, o guia e as somas SHA-256. Veja o [guia do pendrive](docs/usb.md) antes de usar a mídia.
 
-O console inicial aceita teclado pelo firmware. Experimente `help`, `status` e `echo ola`. **Se você só tem teclado USB, permaneça no console UEFI.** O comando `boot` encerra os serviços do firmware. O kernel nativo recebe teclas por PS/2 ou COM1 e usa framebuffer GOP ou serial para saída.
+O console inicial aceita teclado pelo firmware. `snake` carrega `EFI/GAMES/SNAKE.EFI` do volume de boot; `storage` grava e relê `EFI/LATTER.DAT` via UEFI. No modo `lab`, o kernel também enumera um dispositivo USB Mass Storage na segunda porta UHCI, acessa FAT32 e grava/relê `LATTER.DAT` por SCSI Bulk-Only. Esse caminho nativo ainda é inicial: suporta o volume FAT32 de teste e o arquivo de demonstração, não é um filesystem geral.
 
 ## Verificação
 
 `make test` percorre a partição FAT32 e compara o executável EFI da imagem com o binário local. Depois executa o PE com serviços de firmware, portas e vídeo simulados. Os testes rodam em Linux x86-64. Para testar com QEMU e OVMF, consulte o guia. O boot em hardware físico ainda precisa de confirmação.
+
+`make test-image-32g` valida também uma imagem FAT32 esparsa de 30 GB, adequada para representar uma mídia anunciada como 32 GB. `make qemu-usb-32g OVMF=/caminho/OVMF.4m.fd` abre essa imagem no QEMU para testar a gravação persistente no volume maior.
 
 ## Laboratório de rede e teclado USB
 
@@ -43,4 +45,6 @@ O modo opcional `lab` ativa o suporte PCI, E1000 e UHCI depois de sair dos servi
 make qemu-lab OVMF=/caminho/OVMF_CODE.fd OVMF_VARS=/caminho/OVMF_VARS.fd
 ```
 
-Use arquivos CODE e VARS correspondentes da mesma versão do OVMF para x86-64. O alvo faz uma cópia descartável das variáveis. Veja [instruções e limites](docs/usb.md). A suíte `make test` verifica os modelos dos dois dispositivos e o caminho completo do binário EFI em um simulador local. O funcionamento em QEMU e em hardware físico ainda precisa de confirmação.
+No laboratório, `lab` inicia os drivers nativos e `storage` grava/relê `LATTER.DAT` no volume FAT32. Para testar a imagem esparsa maior, use `make qemu-lab USB_IMAGE=build/usb/latter-uefi-32g.img ...` depois de `make test-image-32g`.
+
+Use arquivos CODE e VARS correspondentes da mesma versão do OVMF para x86-64. O alvo faz uma cópia descartável das variáveis. Veja [instruções e limites](docs/usb.md). `make test` verifica os modelos do teclado USB, rede e EFI em simulador; o teste manual em QEMU cobre também a leitura e gravação FAT32 via UHCI. O funcionamento em hardware físico ainda precisa de confirmação.

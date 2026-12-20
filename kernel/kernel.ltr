@@ -2,7 +2,7 @@ Dear Kernel,
 
     # Fixed-length command names are compared against the first word.
     Define Match(line: Int[], n: Int, offset: Int, size: Int): Int,
-        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbping".
+        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbpingsnakestorage".
         If n != size, Return 0. End.
         Let i: Int = 0.
         While i < n,
@@ -32,11 +32,14 @@ Dear Kernel,
             Say "help  echo TEXTO  clear  about  status".
             If Native(),
                 Say "net  usb  ping  (modo lab)".
+                Say "storage (lab) grava e relê na FAT32 via UHCI".
                 Say "halt  para o processador (reinicie para sair)".
             Otherwise,
                 Say "exit  volta ao firmware".
+                Say "snake carrega o jogo salvo no dispositivo".
+                Say "storage grava e relê um arquivo persistente".
                 Say "lab   QEMU i440FX: UHCI + E1000".
-                Say "boot  inicia o kernel nativo, sem driver USB".
+                Say "boot  inicia o kernel nativo sem os drivers lab".
             End.
             Return 0.
         End.
@@ -59,6 +62,10 @@ Dear Kernel,
         If Match(line,k,39,3) And Native(), Return 44. End.
         If Match(line,k,42,3) And Native(), Return 45. End.
         If Match(line,k,45,4) And Native(), Return 46. End.
+        If Match(line,k,49,5) And Not Native(), Return 47. End.
+        If Match(line,k,54,7),
+            If Native(), Return 49. Otherwise, Return 48. End.
+        End.
         If Match(line,k,18,4) And Not Native(), Return 42. End.
         If Match(line,k,22,4) And Not Native(), Return 1. End.
         If Match(line,k,26,4) And Native(),

@@ -6,6 +6,7 @@
     and rsp, -16
     sub rsp, 48
     mov [rsp+32], r10
+    mov [rsp+40], r11
     call [rax+\offset]
     mov rsp, rbp
     pop rbp
@@ -23,6 +24,7 @@ services: .skip 8
 console_in: .skip 8
 console_out: .skip 8
 event_index: .skip 8
+timeout_remaining: .skip 8
 key: .skip 4
 wide: .skip 4
 native_mode: .skip 1
@@ -78,6 +80,8 @@ finish:
     jb halt
     cmp edi,46
     jbe query_device
+    cmp edi,49
+    je native_storage_check
     jmp halt
 firmware_finish:
     cmp edi,43
@@ -85,6 +89,10 @@ firmware_finish:
     mov byte ptr [rip+lab_mode],1
     jmp handoff
 normal_finish:
+    cmp edi,47
+    je launch_game
+    cmp edi,48
+    je storage_check
     cmp edi, 42
     je handoff
     mov rsp, [rip+firmware_rsp]
@@ -98,6 +106,12 @@ normal_finish:
     pop rbp
     xor eax, eax
     ret
+launch_game:
+    call launch_snake
+    jmp run_shell
+storage_check:
+    call storage_roundtrip
+    jmp run_shell
 halt:
     cli
     hlt
@@ -148,9 +162,49 @@ ready_tty:
     call put_byte
     jmp run_shell
 
+native_storage_check:
+    device_call devices_storage_test
+    test eax, eax
+    jz .no_native_storage
+    lea rsi, [rip+storage_device_ok]
+    mov edx, OFFSET storage_device_ok_len
+    call write_all
+    jmp run_shell
+.no_native_storage:
+    lea rsi, [rip+storage_device_error]
+    mov edx, OFFSET storage_device_error_len
+    call write_all
+    jmp run_shell
+
 read_byte:
     cmp byte ptr [rip+native_mode], 0
     jne native_read
+    cmp rax, -1
+    je read_key
+    test rax, rax
+    js input_error
+    cmp rax, 2147483647
+    jg input_error
+    mov [rip+timeout_remaining], rax
+read_timed_key:
+    mov rcx, [rip+console_in]
+    mov rax, rcx
+    lea rdx, [rip+key]
+    firmware 8                    # ReadKeyStroke
+    test rax, rax
+    jz timed_got_key
+    mov rdx, 0x8000000000000006    # EFI_NOT_READY
+    cmp rax, rdx
+    jne input_error
+    cmp qword ptr [rip+timeout_remaining], 0
+    je timed_out
+    mov ecx, 1000                  # Stall for one millisecond
+    mov rax, [rip+services]
+    firmware 248                  # Stall
+    test rax, rax
+    jnz input_error
+    dec qword ptr [rip+timeout_remaining]
+    jmp read_timed_key
 read_key:
     mov rcx, [rip+console_in]
     mov rax, rcx
@@ -176,6 +230,23 @@ got_key:
     movzx eax, word ptr [rip+key+2]
     test eax, eax
     jz read_key
+    ret
+timed_got_key:
+    movzx eax, word ptr [rip+key+2]
+    test eax, eax
+    jnz timed_return
+    cmp qword ptr [rip+timeout_remaining], 0
+    je timed_out
+    mov ecx, 1000
+    mov rax, [rip+services]
+    firmware 248
+    test rax, rax
+    jnz input_error
+    dec qword ptr [rip+timeout_remaining]
+    jmp read_timed_key
+timed_out:
+    mov rax, -2
+timed_return:
     ret
 
 write_all:
@@ -222,9 +293,14 @@ division_error:
 .section .rodata
 map_message: .ascii "Falha no mapa de memoria UEFI.\n"
 .equ map_message_len, .-map_message
+storage_device_ok: .ascii "USB Mass Storage nativo: FAT32 gravado e relido.\n"
+.equ storage_device_ok_len, .-storage_device_ok
+storage_device_error: .ascii "USB Mass Storage nativo indisponivel.\n"
+.equ storage_device_error_len, .-storage_device_error
 panic: .ascii "Kernel: indice invalido ou divisao por zero.\n"
 .equ panic_len, .-panic
 .text
 .include "kernel/print.s"
 .include "kernel/console.s"
 .include "kernel/screen.s"
+.include "kernel/storage.s"

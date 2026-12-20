@@ -1,5 +1,6 @@
 #include "io.h"
 #include "usb.h"
+#include "storage.h"
 #include "net.h"
 
 // Only the opt-in QEMU i440FX lab uses this identity-DMA configuration.

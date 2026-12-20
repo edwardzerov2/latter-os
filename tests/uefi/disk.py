@@ -3,9 +3,11 @@ from pathlib import Path
 from struct import unpack_from
 from hashlib import sha256
 from mmap import mmap, ACCESS_READ
+import sys
 
 base = Path('build/usb')
-with (base/'latter-uefi.img').open('rb') as disk:
+disk_path = Path(sys.argv[1]) if len(sys.argv) > 1 else base/'latter-uefi.img'
+with disk_path.open('rb') as disk:
     image = mmap(disk.fileno(), 0, access=ACCESS_READ)
 assert image[510:512] == b'\x55\xaa' and image[450] == 0xef
 first, total = unpack_from('<II', image, 454)
@@ -40,19 +42,40 @@ def chain(c):
     return data
 
 
-data = chain(root)
-for name in [b'EFI        ', b'BOOT       ', b'BOOTX64 EFI']:
-    hits = [data[i:i+32] for i in range(0,len(data),32) if data[i:i+11] == name]
+def entry(data, name):
+    hits = [data[i:i+32] for i in range(0,len(data),32)
+            if data[i:i+11] == name]
     assert len(hits) == 1
-    entry = hits[0]
-    cluster = (unpack_from('<H',entry,20)[0]<<16) | unpack_from('<H',entry,26)[0]
-    data = chain(cluster)
-    if entry[11] & 16:
-        assert name != b'BOOTX64 EFI'
-    else:
-        size = unpack_from('<I',entry,28)[0]
-        assert size <= len(data) < size+stride
-        data = data[:size]
-assert data == (base/'BOOTX64.EFI').read_bytes()
-assert unpack_from('<I',image,start+fsinfo*bps+488)[0] == clusters-len(visited)
-print('ESP FAT32: /EFI/BOOT/BOOTX64.EFI', len(data), 'bytes', sha256(data).hexdigest())
+    return hits[0]
+
+
+def cluster(item):
+    return (unpack_from('<H',item,20)[0]<<16) | unpack_from('<H',item,26)[0]
+
+
+def file_data(directory, name):
+    item = entry(directory, name)
+    assert not item[11] & 16
+    size = unpack_from('<I',item,28)[0]
+    data = chain(cluster(item))
+    assert size <= len(data) < size+stride
+    return data[:size]
+
+
+root_dir = chain(root)
+efi_dir = chain(cluster(entry(root_dir, b'EFI        ')))
+boot_dir = chain(cluster(entry(efi_dir, b'BOOT       ')))
+games_dir = chain(cluster(entry(efi_dir, b'GAMES      ')))
+boot = file_data(boot_dir, b'BOOTX64 EFI')
+snake = file_data(games_dir, b'SNAKE   EFI')
+assert boot == (base/'BOOTX64.EFI').read_bytes()
+assert snake == (base/'GAMES/SNAKE.EFI').read_bytes()
+if any(root_dir[i:i+11] == b'LATTER  DAT' for i in range(0,len(root_dir),32)):
+    saved = file_data(root_dir, b'LATTER  DAT')
+    assert saved == b'Latter OS native storage OK.\n'
+assert image[start+fsinfo*bps:start+fsinfo*bps+4] == b'RRaA'
+assert image[start+fsinfo*bps+484:start+fsinfo*bps+488] == b'rrAa'
+free_hint = unpack_from('<I',image,start+fsinfo*bps+488)[0]
+assert free_hint == 0xffffffff or free_hint <= clusters
+print('ESP FAT32: BOOTX64.EFI', len(boot), 'bytes;',
+      'SNAKE.EFI', len(snake), 'bytes;', sha256(snake).hexdigest())

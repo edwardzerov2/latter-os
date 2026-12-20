@@ -70,11 +70,16 @@ static Entry load(void) {
 }
 
 static void *table[16], *bs[41], *in[3], *out[7], *gop[4];
+static void *loaded[4], *fs[2], *root[11], *file[11];
+static void *device=(void*)0x1234, *child=(void*)0x5678;
+static B persisted[64];
+static U persisted_size,persisted_pos;
+static int data_open;
 static D pixels[656*480], info[]={0,640,480,1,0,0,0,0,656};
 static U mode[]={1,(U)info,sizeof info,(U)pixels,sizeof pixels};
 static const char *keys;
 static char display[16384], serial[16384];
-static int nd,ns,ready,attempts,maps,clears,exited,failed_map;
+static int nd,ns,ready,attempts,maps,clears,exited,failed_map,started,unloaded;
 static EFI U watchdog(U t,U code,U n,void *p){
     assert(!t&&!code&&!n&&!p);return 0;
 }
@@ -97,6 +102,70 @@ static EFI U waitkey(U n,void **event,U *index){
 static EFI U locate(void *id,void *reg,void **result){
     assert(d(id)==0x9042a9de && !reg && !exited);
     *result=gop;return 0;
+}
+static EFI U handle(void *image,void *guid,void **result){
+    assert(!exited);
+    if(d(guid)==0x5b1b31a1){assert(image==table);*result=loaded;}
+    else if(d(guid)==0x964e5b22){assert(image==device);*result=fs;}
+    else assert(0);
+    return 0;
+}
+static EFI U open_volume(void *self,void **result){
+    assert(self==fs && !exited);*result=root;return 0;
+}
+static EFI U open_file(void *self,void **result,W *path,U mode,U attr){
+    static const W snake[]={92,69,70,73,92,71,65,77,69,83,92,
+                            83,78,65,75,69,46,69,70,73,0};
+    static const W data[]={92,76,65,84,84,69,82,46,68,65,84,0};
+    assert(self==root && !exited);
+    if(path[1]=='E'){
+        assert(mode==1 && !attr);
+        for(unsigned i=0;i<sizeof snake/sizeof snake[0];i++)assert(path[i]==snake[i]);
+        data_open=0;
+    }else{
+        assert(mode==0x8000000000000003ULL && attr==0x20);
+        for(unsigned i=0;i<sizeof data/sizeof data[0];i++)assert(path[i]==data[i]);
+        data_open=1;persisted_pos=0;
+    }
+    *result=file;return 0;
+}
+static EFI U close_file(void *self){
+    assert((self==root||self==file) && !exited);return 0;
+}
+static EFI U read_file(void *self,U *size,void *buffer){
+    assert(self==file && !exited);
+    if(data_open){
+        U available=persisted_size-persisted_pos;
+        if(*size>available)*size=available;
+        memcpy(buffer,persisted+persisted_pos,*size);persisted_pos+=*size;
+        return 0;
+    }
+    assert(*size==1048576);
+    FILE *source=fopen("build/usb/GAMES/SNAKE.EFI","rb");assert(source);
+    *size=fread(buffer,1,*size,source);fclose(source);
+    assert(*size>512);return 0;
+}
+static EFI U write_file(void *self,U *size,void *buffer){
+    assert(self==file && data_open && !exited && *size<=sizeof persisted);
+    memcpy(persisted,buffer,*size);persisted_size=*size;persisted_pos=*size;return 0;
+}
+static EFI U set_position(void *self,U position){
+    assert(self==file && data_open && !exited && position<=persisted_size);
+    persisted_pos=position;return 0;
+}
+static EFI U flush_file(void *self){
+    assert(self==file && data_open && !exited);return 0;
+}
+static EFI U load_image(U policy,void *parent,void *path,void *source,U size,void **result){
+    assert(!policy && parent==table && !path && !exited);
+    assert(size>512 && ((B*)source)[0]=='M' && ((B*)source)[1]=='Z');
+    *result=child;return 0;
+}
+static EFI U start_image(void *image,U *exit_size,void **exit_data){
+    assert(image==child && !exit_size && !exit_data && !exited);started++;return 0;
+}
+static EFI U unload_image(void *image){
+    assert(image==child && !exited);unloaded++;return 0;
 }
 static EFI U getmap(U *size,void *map,U *key,U *desc,D *version){
     assert(*size>=4096 && map && !exited);
@@ -150,20 +219,26 @@ int main(int argc,char **argv){
     table[6]=in;table[8]=out;table[12]=bs;
     in[1]=next;in[2]=in;out[1]=output;out[6]=clear;
     bs[32]=watchdog;bs[12]=waitkey;bs[40]=locate;bs[7]=getmap;bs[29]=leave;
+    bs[19]=handle;bs[25]=load_image;bs[26]=start_image;bs[28]=unload_image;
+    loaded[3]=device;fs[1]=open_volume;root[1]=open_file;root[2]=close_file;
+    file[2]=close_file;file[4]=read_file;file[5]=write_file;
+    file[7]=set_position;file[10]=flush_file;
     gop[3]=mode;
     Entry entry=load();
-    keys="help\rstatus\recho abx\bc\rfoo\025echo ok\runknown\rclear\rexit\r";
+    keys="help\rstatus\recho abx\bc\rfoo\025echo ok\runknown\rclear\rstorage\rsnake\rexit\r";
     assert(entry(table,table)==0 && !*keys && !exited && clears==2);
     assert(strstr(display,"UEFI ativo") && strstr(display,"\r\nabc\r\n") &&
         strstr(display,"\r\nok\r\n") && strstr(display,"Comando desconhecido"));
-    puts("PE relocations, EFI keyboard, help, echo, editing, clear and exit OK");
+    assert(started==1 && unloaded==1);
+    assert(persisted_size==22 && !memcmp(persisted,"Latter OS storage OK.\n",22));
+    puts("PE relocations, EFI file persistence/loading, keyboard, help and exit OK");
     failed_map=1;keys="boot\rexit\r";entry=load();
     assert(entry(table,table)==0 && !exited && strstr(display,"Falha no mapa"));
     failed_map=0;keys=lab?"lab\r":"boot\r";entry=load();
     nic=mmap(NULL,131072,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     assert(nic!=MAP_FAILED);
     nic[0x5400/4]=0x03020102;nic[0x5404/4]=0x80000504;nic[2]=2;
-    rx="status\recho serial\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
+    rx="status\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
     if(lab)rx="";
     if(!sigsetjmp(stopped,1)){
         entry(table,table);assert(0);
@@ -177,7 +252,8 @@ int main(int argc,char **argv){
     }
     assert(exited && attempts==2 && !*keys && !*rx && !scans[scan]);
     assert(strstr(serial,"kernel ativo") && strstr(serial,"\r\nserial\r\n")
-        && strstr(serial,"\r\nps2\r\n") && strstr(serial,"CPU parada."));
+        && strstr(serial,"\r\nps2\r\n") && strstr(serial,"USB Mass Storage nativo indisponivel.")
+        && strstr(serial,"CPU parada."));
     int ink=0;
     for(unsigned i=0;i<656*480;i++){
         assert(pixels[i]==0x171717 || pixels[i]==0xdadada || pixels[i]==0xaaaaaa);

@@ -6,6 +6,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 folder = Path('build/usb')
 files = {
     'EFI/BOOT/BOOTX64.EFI': folder/'BOOTX64.EFI',
+    'EFI/GAMES/SNAKE.EFI': folder/'GAMES/SNAKE.EFI',
     'latter-uefi.img': folder/'latter-uefi.img',
     'LEIA-ME.md': Path('docs/usb.md'),
 }
