@@ -80,6 +80,8 @@ finish:
     jb halt
     cmp edi,46
     jbe query_device
+    cmp edi,50
+    je native_gamefile
     cmp edi,49
     je native_storage_check
     jmp halt
@@ -162,6 +164,14 @@ ready_tty:
     call put_byte
     jmp run_shell
 
+native_gamefile:
+    lea rdi, [rip+game_buffer]
+    mov esi, 1048576
+    device_call devices_read_game
+    test eax,eax
+    jz .no_native_storage
+    call print_int
+    jmp run_shell
 native_storage_check:
     device_call devices_storage_test
     test eax, eax

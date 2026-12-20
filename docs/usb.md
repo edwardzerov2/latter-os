@@ -70,3 +70,7 @@ Não use `lab` em máquinas físicas. O modo pressupõe um PC i440FX virtual com
 A configuração de rede usa Ethernet Intel 82540EM (8086:100e), endereço fixo 10.0.2.15/24 e gateway da rede de usuário do QEMU. Não há DHCP, DNS, TCP, Wi-Fi ou acesso geral à internet. O UHCI cobre teclado HID boot na primeira porta e Mass Storage Bulk-Only na segunda, sem hubs, reconexão ou xHCI. A camada FAT32 nativa grava um arquivo na primeira entrada livre do primeiro setor do diretório raiz, com clusters de 512 bytes ou mais; ainda não oferece navegação de diretórios nem leitura genérica de arquivos. Há suporte básico a letras, números, Shift, Enter, Backspace e Ctrl+U.
 
 O simulador testa um modelo reduzido do hardware, inclusive a digitação de comandos por relatórios HID e a resposta ICMP. Ele não valida a temporização elétrica, a compatibilidade real com o firmware ou os dispositivos virtuais do QEMU.
+
+No terminal do modo `lab`, `gamefile` lê `EFI/GAMES/SNAKE.EFI` na memória do
+kernel e imprime o tamanho em bytes após conferir a assinatura MZ. O comando
+permite verificar a leitura do jogo antes de executar qualquer aplicação.
