@@ -15,7 +15,7 @@ compiler:
 	@test -x "$(LATTERC)" || { echo 'Configure LATTER_DIR ou LATTERC conforme o README.' >&2; exit 1; }
 
 # Rebuild when a different compiler is selected, even if its timestamp is older.
-build/usb/devices.o: drivers/devices.c drivers/io.h drivers/net.h drivers/usb.h drivers/storage.h
+build/usb/devices.o: drivers/devices.c drivers/io.h drivers/types.h drivers/net.h drivers/usb.h drivers/block.h drivers/fat32.h drivers/storage.h
 	mkdir -p build/usb
 	$(CC) -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only -c $< -o $@
 
@@ -48,6 +48,8 @@ test-usb: usb
 	build/usb/check lab
 	$(CC) -no-pie -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/devices-test tests/devices.c
 	build/usb/devices-test
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/fat32-test tests/fat32.c
+	build/usb/fat32-test
 
 qemu-usb: usb
 	@test -r "$(OVMF)" || { echo 'Indique o arquivo de firmware em OVMF=/caminho/OVMF_CODE.fd'; exit 1; }

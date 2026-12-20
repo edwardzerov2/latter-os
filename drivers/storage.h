@@ -210,7 +210,10 @@ static int storage_fat_roundtrip(struct block_device *disk){
         storage_put32(entry+28,sizeof storage_record-1);
         if(!disk->write_sector(root_lba,storage_directory))return 0;
     }
-    if(!disk->flush()||!disk->read_sector(file_lba,storage_data))return 0;
+    if(!disk->flush())return 0;
+    u32 read_size=0;
+    if(!fat32_read_root_file(disk,storage_name,storage_data,sizeof storage_data,&read_size)||
+       read_size!=sizeof storage_record-1)return 0;
     return equal(storage_data,storage_record,sizeof storage_record-1);
 }
 

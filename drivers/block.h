@@ -1,5 +1,5 @@
 #pragma once
-#include "io.h"
+#include "types.h"
 
 // Filesystems depend on this sector interface, not a specific controller.
 struct block_device {

@@ -1,0 +1,28 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "../drivers/fat32.h"
+static u8 image[64][512];
+static int read_sector(u32 lba,u8 *out){if(lba>=64)return 0;memcpy(out,image[lba],512);return 1;}
+static int write_sector(u32 lba,u8 *in){if(lba>=64)return 0;memcpy(image[lba],in,512);return 1;}
+static int flush(void){return 1;}
+int main(void){
+    u8 name[11]={'L','A','T','T','E','R',' ',' ','D','A','T'};
+    struct block_device disk={512,read_sector,write_sector,flush};
+    image[0][510]=0x55;image[0][511]=0xaa;image[0][450]=0xef;
+    image[0][454]=1;image[0][458]=63;
+    image[1][11]=0;image[1][12]=2;image[1][510]=0x55;image[1][511]=0xaa;image[1][13]=1;
+    image[1][14]=1;image[1][16]=2;image[1][36]=1;image[1][44]=2;
+    image[2][8]=0xff;image[2][9]=0xff;image[2][10]=0xff;image[2][11]=0x0f;
+    image[2][12]=0xff;image[2][13]=0xff;image[2][14]=0xff;image[2][15]=0x0f;
+    image[4][0]=name[0];memcpy(image[4],name,11);image[4][11]=0x20;
+    image[4][26]=3;image[4][28]=5;
+    image[5][0]='h';image[5][1]='e';image[5][2]='l';image[5][3]='l';image[5][4]='o';
+    u8 output[8]={0};u32 size=0;
+    assert(fat32_read_root_file(&disk,name,output,sizeof output,&size));
+    assert(size==5&&!memcmp(output,"hello",5));
+    assert(!fat32_read_root_file(&disk,name,output,4,&size));
+    name[0]='X';
+    assert(!fat32_read_root_file(&disk,name,output,sizeof output,&size));
+    puts("FAT32: root lookup, cluster read and short-buffer rejection OK");
+}
