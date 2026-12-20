@@ -74,3 +74,7 @@ O simulador testa um modelo reduzido do hardware, inclusive a digitação de com
 No terminal do modo `lab`, `gamefile` lê `EFI/GAMES/SNAKE.EFI` na memória do
 kernel e imprime o tamanho em bytes após conferir a assinatura MZ. O comando
 permite verificar a leitura do jogo antes de executar qualquer aplicação.
+
+Na VM iniciada com `make qemu-lab`, digite `lab` e depois `snake`. O kernel
+lê a seção nativa do jogo da FAT32 e aceita a versão que acompanha a build.
+WASD controla a direção e Q volta ao terminal. A saída serial usa ANSI.

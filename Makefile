@@ -19,14 +19,25 @@ build/usb/devices.o: drivers/devices.c drivers/io.h drivers/types.h drivers/net.
 	mkdir -p build/usb
 	$(CC) -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only -c $< -o $@
 
-build/usb/BOOTX64.EFI: ../latter/compiler/mailman.ltr kernel/kernel.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
+$(LATTERC):
+	$(MAKE) -C "$(LATTER_DIR)" stage1
+
+build/usb/native.bin: $(LATTER_DIR)/examples/snake.ltr $(LATTERC) apps/runtime.s apps/flat.ld
+	mkdir -p build/usb
+	sed '1s/^Dear Main,/Dear Kernel,/' $< > build/usb/native.ltr
+	"$(LATTERC)" < build/usb/native.ltr > build/usb/native-generated.s
+	sed '1s|"kernel/platform.s"|"apps/runtime.s"|' build/usb/native-generated.s > build/usb/native.s
+	as --64 -o build/usb/native.o build/usb/native.s
+	ld -T apps/flat.ld --oformat=binary -o $@ build/usb/native.o
+
+build/usb/BOOTX64.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr kernel/kernel.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
 	mkdir -p build/usb
 	"$(LATTERC)" < kernel/kernel.ltr > build/usb/kernel.s
 	as --64 -o build/usb/kernel.o build/usb/kernel.s
 	ld -mi386pep --image-base 0x400000 --subsystem 10 --entry efi_main \
 		--no-insert-timestamp --enable-reloc-section --strip-all -o $@ build/usb/kernel.o build/usb/devices.o
 
-build/usb/GAMES/SNAKE.EFI: ../latter/compiler/mailman.ltr ../latter/examples/snake.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
+build/usb/GAMES/SNAKE.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr ../latter/examples/snake.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
 	mkdir -p build/usb/GAMES
 	sed '1s/^Dear Main,/Dear Kernel,/' ../latter/examples/snake.ltr > build/usb/snake-kernel.ltr
 	"$(LATTERC)" < build/usb/snake-kernel.ltr > build/usb/snake.s
@@ -90,3 +101,7 @@ qemu-lab: usb
 		-device usb-kbd,bus=keys.0,port=1 \
 		-device usb-storage,bus=keys.0,port=2,drive=stick,bootindex=1 \
 		-netdev user,id=lan -device e1000,netdev=lan -serial stdio
+
+.PHONY: test-native-snake
+test-native-snake: usb
+	$(PYTHON) tests/uefi/native_snake.py "$(USB_IMAGE)" "$(OVMF)" "$(OVMF_VARS)"

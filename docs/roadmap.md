@@ -47,3 +47,14 @@ memória verifica nome ausente e capacidade insuficiente. No QEMU, o comando
 O leitor também aceita uma sequência de componentes FAT 8.3. Em `make test`,
 o host usa esse mesmo leitor na imagem gerada para comparar cada byte de
 `/EFI/GAMES/SNAKE.EFI` com o executável original.
+
+**Snake no modo lab.** O comando `snake` lê o arquivo do jogo e localiza
+a seção PE `.app` com o código Latter independente de posição. Para esta
+primeira aplicação com privilégios do kernel, compara os bytes com a cópia
+executável da mesma build e chama essa cópia. O buffer FAT permanece como
+dados. Atualizar o jogo requer reconstruir também o kernel. O ABI usa R15
+para as quatro operações de console e R14 para restaurar a pilha ao sair.
+
+O alvo `make test-native-snake` usa OVMF_CODE e OVMF_VARS indicados nas
+variáveis `OVMF` e `OVMF_VARS`. Ele inicia o QEMU com disco somente leitura,
+espera dois quadros pela serial e verifica a volta ao terminal ao enviar Q.

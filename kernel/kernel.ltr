@@ -33,6 +33,7 @@ Dear Kernel,
             If Native(),
                 Say "net  usb  ping  (modo lab)".
                 Say "keytest espera uma tecla por 500 ms".
+                Say "snake (lab) inicia o jogo".
                 Say "gamefile (lab) le Snake e mostra tamanho em bytes".
                 Say "storage (lab) grava e relê na FAT32 via UHCI".
                 Say "halt  para o processador (reinicie para sair)".
@@ -71,7 +72,10 @@ Dear Kernel,
             Return 0.
         End.
         If Match(line,k,61,8) And Native(), Return 50. End.
-        If Match(line,k,49,5) And Not Native(), Return 47. End.
+        If Match(line,k,49,5),
+            If Native(), Return 51. End.
+            Return 47.
+        End.
         If Match(line,k,54,7),
             If Native(), Return 49. Otherwise, Return 48. End.
         End.

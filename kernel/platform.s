@@ -80,6 +80,8 @@ finish:
     jb halt
     cmp edi,46
     jbe query_device
+    cmp edi,51
+    je native_snake
     cmp edi,50
     je native_gamefile
     cmp edi,49
@@ -163,6 +165,65 @@ ready_tty:
     mov al, 12
     call put_byte
     jmp run_shell
+
+# The lab supports one trusted app. Only execute the bytes when they match
+# this build, including its ABI, and the containing PE section is in bounds.
+native_snake:
+    lea rdi, [rip+game_buffer]
+    mov esi, 1048576
+    device_call devices_read_game
+    cmp eax, 64
+    jb .no_native_storage
+    lea rsi, [rip+game_buffer]
+    mov ecx, [rsi+60]
+    mov edx, eax
+    sub edx, 24
+    cmp ecx, edx
+    ja .no_native_storage
+    lea rdx, [rsi+rcx]
+    cmp dword ptr [rdx], 0x4550
+    jne .no_native_storage
+    movzx edi, word ptr [rdx+20]
+    lea ecx, [rcx+rdi+24]
+    movzx r8d, word ptr [rdx+6]
+.scan_app:
+    test r8d,r8d
+    jz .no_native_storage
+    lea edx,[rcx+40]
+    cmp edx,eax
+    ja .no_native_storage
+    cmp dword ptr [rsi+rcx],0x7070612e
+    je .check_app
+    mov ecx,edx
+    dec r8d
+    jmp .scan_app
+.check_app:
+    mov edx,[rsi+rcx+20]
+    cmp edx,eax
+    ja .no_native_storage
+    sub eax,edx
+    cmp eax, OFFSET native_length
+    jb .no_native_storage
+    cmp dword ptr [rsi+rcx+16], OFFSET native_length
+    jb .no_native_storage
+    add rsi,rdx
+    lea rdi,[rip+native_reference]
+    mov ecx, OFFSET native_length
+    repe cmpsb
+    jne .no_native_storage
+    # Execute the verified, read-only text mapping. The disk buffer is data.
+    lea r15,[rip+native_console]
+    call native_reference
+    jmp run_shell
+
+.pushsection .data
+.align 8
+native_console: .quad read_byte,put_byte,write_all,print_int
+.popsection
+.pushsection .app,"ax"
+native_reference: .incbin "build/usb/native.bin"
+.equ native_length, .-native_reference
+.popsection
 
 native_gamefile:
     lea rdi, [rip+game_buffer]
