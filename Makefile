@@ -61,6 +61,8 @@ test-usb: usb
 	build/usb/devices-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/fat32-test tests/fat32.c
 	build/usb/fat32-test
+	$(CC) -o build/usb/screen-test tests/screen.s
+	build/usb/screen-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/gamefile-test tests/gamefile.c
 	build/usb/gamefile-test build/usb/latter-uefi.img build/usb/GAMES/SNAKE.EFI
 

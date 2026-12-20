@@ -78,3 +78,6 @@ permite verificar a leitura do jogo antes de executar qualquer aplicação.
 Na VM iniciada com `make qemu-lab`, digite `lab` e depois `snake`. O kernel
 lê a seção nativa do jogo da FAT32 e aceita a versão que acompanha a build.
 WASD controla a direção e Q volta ao terminal. A saída serial usa ANSI.
+
+O framebuffer interpreta `ESC [ H` para voltar à primeira célula a cada
+quadro, mantendo o tabuleiro na mesma posição na tela.

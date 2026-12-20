@@ -13,6 +13,7 @@ stride: .skip 8
 pixel_count: .skip 8
 column: .skip 8
 row: .skip 8
+escape_state: .skip 1
 .text
 find_screen:
     mov rax, [rip+services]
@@ -75,6 +76,29 @@ screen_write:
     movzx r8d, al
     mov eax, 0x171717
     call cursor
+    # The game emits CSI H before drawing each board.
+    cmp r8b, 27
+    je escape_begin
+    mov al, [rip+escape_state]
+    mov byte ptr [rip+escape_state], 0
+    cmp al, 1
+    jne check_home
+    cmp r8b, 91
+    je escape_csi
+check_home:
+    cmp al, 2
+    jne plain_byte
+    cmp r8b, 72
+    jne plain_byte
+    mov qword ptr [rip+row], 0
+    jmp carriage
+escape_begin:
+    mov byte ptr [rip+escape_state], 1
+    jmp show_cursor
+escape_csi:
+    mov byte ptr [rip+escape_state], 2
+    jmp show_cursor
+plain_byte:
     cmp r8b, 12
     je erase_screen
     cmp r8b, 13
