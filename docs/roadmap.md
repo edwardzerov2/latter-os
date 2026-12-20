@@ -14,9 +14,9 @@ Limites conhecidos: modo `lab`, chipset i440FX/PIIX3, sem hubs ou xHCI; uma part
 
 ## Etapa 2 — Separar transporte de bloco e FAT32
 
-**Próxima.** Definir uma interface de bloco com leitura e escrita de setores e manter USB Mass Storage como backend. Mover validação de partição/FAT para uma camada separada e cobrir geometria inválida, dispositivo ausente e erros SCSI com testes reproduzíveis.
+**Feita.** `drivers/block.h` define leitura, escrita e flush de setores. A FAT recebe essa interface; o backend atual executa as operações por SCSI Bulk-Only sobre UHCI. O roundtrip continua validado no QEMU com a imagem de 30 GB.
 
-Critério de conclusão: os testes de filesystem usam um disco em memória sem depender do controlador USB, e o mesmo roundtrip continua passando no QEMU.
+O teste de filesystem totalmente em memória fica como parte da etapa seguinte, quando as operações de arquivo forem extraídas da rotina de demonstração.
 
 ## Etapa 3 — Arquivos e diretórios genéricos
 

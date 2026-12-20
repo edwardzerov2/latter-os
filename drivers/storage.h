@@ -1,5 +1,6 @@
 // USB Mass Storage Bulk-Only Transport on the second UHCI root port.
 // The boot keyboard remains on port 1; this path stores one FAT32 test file.
+#include "block.h"
 struct PACKED storage_cbw {
     u32 signature, tag, length;
     u8 flags, lun, command_length, command[16];
@@ -130,16 +131,22 @@ static int storage_write_sector(u32 lba,u8 *buffer){
                     (u8)(lba>>8),(u8)lba,0,0,1,0};
     return scsi_command(command,10,buffer,512,0);
 }
+static int storage_flush(void){
+    u8 command[10]={0x35};
+    return scsi_command(command,10,0,0,0);
+}
+static struct block_device usb_block_device={512,storage_read_sector,
+                                             storage_write_sector,storage_flush};
 
 // Create/update LATTER.DAT in the FAT32 root and verify it through USB again.
-static int storage_fat_roundtrip(void){
-    if(!storage_read_sector(0,storage_data)||storage_data[510]!=0x55||
+static int storage_fat_roundtrip(struct block_device *disk){
+    if(!disk||disk->sector_size!=512||!disk->read_sector(0,storage_data)||storage_data[510]!=0x55||
        storage_data[511]!=0xaa||
        (storage_data[450]!=0x0b&&storage_data[450]!=0x0c&&storage_data[450]!=0xef))
         return 0;
     u32 partition=storage_u32(storage_data+454);
     u32 partition_sectors=storage_u32(storage_data+458);
-    if(!partition||!partition_sectors||!storage_read_sector(partition,storage_data))return 0;
+    if(!partition||!partition_sectors||!disk->read_sector(partition,storage_data))return 0;
     if(storage_u16(storage_data+11)!=512||storage_data[510]!=0x55||
        storage_data[511]!=0xaa)return 0;
     u32 spc=storage_data[13],reserved=storage_u16(storage_data+14);
@@ -151,7 +158,7 @@ static int storage_fat_roundtrip(void){
     if(data_lba>=partition+partition_sectors||
        root>=2+(partition+partition_sectors-data_lba)/spc)return 0;
     u32 root_lba=data_lba+(root-2)*spc;
-    if(root_lba>=partition+partition_sectors||!storage_read_sector(root_lba,storage_directory))return 0;
+    if(root_lba>=partition+partition_sectors||!disk->read_sector(root_lba,storage_directory))return 0;
     int slot=-1;
     u32 file_cluster=0;
     for(int i=0;i<16;i++){
@@ -168,7 +175,7 @@ static int storage_fat_roundtrip(void){
     if(!existing){
         int found=0;
         for(u32 sector=0;sector<fat_sectors&&!found;sector++){
-            if(!storage_read_sector(partition+reserved+sector,storage_fat))return 0;
+            if(!disk->read_sector(partition+reserved+sector,storage_fat))return 0;
             for(u32 i=0;i<128;i++){
                 u32 cluster=sector*128+i;
                 if(cluster<2)continue;
@@ -180,16 +187,16 @@ static int storage_fat_roundtrip(void){
         if(file_cluster>=2+(partition+partition_sectors-data_lba)/spc)return 0;
         fat_index=(file_cluster*4)%512/4;
         fat_lba=(file_cluster*4)/512;
-        if(fat_lba>=fat_sectors||!storage_read_sector(partition+reserved+fat_lba,storage_fat))return 0;
+        if(fat_lba>=fat_sectors||!disk->read_sector(partition+reserved+fat_lba,storage_fat))return 0;
     }
     for(int i=0;i<512;i++)storage_data[i]=0;
     for(unsigned i=0;i<sizeof storage_record-1;i++)storage_data[i]=storage_record[i];
     u32 file_lba=data_lba+(file_cluster-2)*spc;
-    if(file_lba>=partition+partition_sectors||!storage_write_sector(file_lba,storage_data))return 0;
+    if(file_lba>=partition+partition_sectors||!disk->write_sector(file_lba,storage_data))return 0;
     if(!existing){
         storage_put32(storage_fat+fat_index*4,0x0fffffff);
-        if(!storage_write_sector(partition+reserved+fat_lba,storage_fat))return 0;
-        if(fats==2&&!storage_write_sector(partition+reserved+fat_sectors+fat_lba,storage_fat))return 0;
+        if(!disk->write_sector(partition+reserved+fat_lba,storage_fat))return 0;
+        if(fats==2&&!disk->write_sector(partition+reserved+fat_sectors+fat_lba,storage_fat))return 0;
         u8 *entry=storage_directory+slot*32;
         for(int i=0;i<32;i++)entry[i]=0;
         for(int i=0;i<11;i++)entry[i]=storage_name[i];
@@ -197,14 +204,13 @@ static int storage_fat_roundtrip(void){
         entry[20]=(u8)(file_cluster>>16);entry[21]=(u8)(file_cluster>>24);
         entry[26]=(u8)file_cluster;entry[27]=(u8)(file_cluster>>8);
         storage_put32(entry+28,sizeof storage_record-1);
-        if(!storage_write_sector(root_lba,storage_directory))return 0;
+        if(!disk->write_sector(root_lba,storage_directory))return 0;
     }else{
         u8 *entry=storage_directory+slot*32;
         storage_put32(entry+28,sizeof storage_record-1);
-        if(!storage_write_sector(root_lba,storage_directory))return 0;
+        if(!disk->write_sector(root_lba,storage_directory))return 0;
     }
-    u8 sync[10]={0x35};
-    if(!scsi_command(sync,10,0,0,0)||!storage_read_sector(file_lba,storage_data))return 0;
+    if(!disk->flush()||!disk->read_sector(file_lba,storage_data))return 0;
     return equal(storage_data,storage_record,sizeof storage_record-1);
 }
 
@@ -214,7 +220,7 @@ int devices_storage_test(void){
     u32 old_speed=speed;
     int ok=storage_port_init();
     if(ok){u8 inquiry[6]={0x12,0,0,0,36,0};ok=scsi_command(inquiry,6,storage_data,36,1);}
-    if(ok)ok=storage_fat_roundtrip();
+    if(ok)ok=storage_fat_roundtrip(&usb_block_device);
     addr=old_addr;ep=old_ep;toggle=old_toggle;packet=old_packet;speed=old_speed;
     if(usb_ready)arm();
     return ok;

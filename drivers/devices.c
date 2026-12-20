@@ -1,5 +1,6 @@
 #include "io.h"
 #include "usb.h"
+#include "block.h"
 #include "storage.h"
 #include "net.h"
 
