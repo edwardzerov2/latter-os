@@ -75,6 +75,7 @@ static void *device=(void*)0x1234, *child=(void*)0x5678;
 static B persisted[64];
 static U persisted_size,persisted_pos;
 static int data_open;
+static int directory_index;
 static D pixels[656*480], info[]={0,640,480,1,0,0,0,0,656};
 static U mode[]={1,(U)info,sizeof info,(U)pixels,sizeof pixels};
 static const char *keys;
@@ -111,7 +112,20 @@ static EFI U handle(void *image,void *guid,void **result){
     return 0;
 }
 static EFI U open_volume(void *self,void **result){
-    assert(self==fs && !exited);*result=root;return 0;
+    assert(self==fs && !exited);directory_index=0;*result=root;return 0;
+}
+static EFI U read_directory(void *self,U *size,void *buffer){
+    assert(self==root && !exited && *size>=112);
+    if(directory_index==2){*size=0;return 0;}
+    const char *name=directory_index++?"LATTER.DAT":"EFI";
+    B *info=buffer;
+    memset(info,0,*size);
+    U len=80+2*(strlen(name)+1);
+    memcpy(info,&len,8);
+    if(name[0]=='E')info[72]=16;
+    for(size_t i=0;i<=strlen(name);i++)info[80+i*2]=name[i];
+    *size=len;
+    return 0;
 }
 static EFI U open_file(void *self,void **result,W *path,U mode,U attr){
     static const W snake[]={92,69,70,73,92,71,65,77,69,83,92,
@@ -220,14 +234,15 @@ int main(int argc,char **argv){
     in[1]=next;in[2]=in;out[1]=output;out[6]=clear;
     bs[32]=watchdog;bs[12]=waitkey;bs[40]=locate;bs[7]=getmap;bs[29]=leave;
     bs[19]=handle;bs[25]=load_image;bs[26]=start_image;bs[28]=unload_image;
-    loaded[3]=device;fs[1]=open_volume;root[1]=open_file;root[2]=close_file;
+    loaded[3]=device;fs[1]=open_volume;root[1]=open_file;root[2]=close_file;root[4]=read_directory;
     file[2]=close_file;file[4]=read_file;file[5]=write_file;
     file[7]=set_position;file[10]=flush_file;
     gop[3]=mode;
     Entry entry=load();
-    keys="help\rstatus\recho abx\bc\rfoo\025echo ok\runknown\rclear\rstorage\rsnake\rexit\r";
+    keys="help\rstatus\rfetch\rls\recho abx\bc\rfoo\025echo ok\runknown\rclear\rstorage\rsnake\rexit\r";
     assert(entry(table,table)==0 && !*keys && !exited && clears==2);
-    assert(strstr(display,"UEFI ativo") && strstr(display,"\r\nabc\r\n") &&
+    assert(strstr(display,"UEFI ativo") && strstr(display,"Architecture: x86-64") &&
+        strstr(display,"EFI/\r\nLATTER.DAT\r\n") && strstr(display,"\r\nabc\r\n") &&
         strstr(display,"\r\nok\r\n") && strstr(display,"Comando desconhecido"));
     assert(started==1 && unloaded==1);
     assert(persisted_size==22 && !memcmp(persisted,"Latter OS storage OK.\n",22));

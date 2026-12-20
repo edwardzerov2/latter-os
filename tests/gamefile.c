@@ -21,6 +21,11 @@ int main(int argc,char **argv){
     u8 *expected=malloc(length), *actual=malloc(length);
     assert(expected && actual && fread(expected,1,length,original)==(size_t)length);
     struct block_device disk={512,read_sector,NULL,NULL};
+    u8 listing[256]={0};
+    int listed=fat32_list_root(&disk,listing,sizeof listing-1);
+    assert(listed>0 && listed<(int)sizeof listing);
+    listing[listed]=0;
+    assert(strstr((char*)listing,"EFI/\n"));
     static const u8 path[][11]={{'E','F','I',' ',' ',' ',' ',' ',' ',' ',' '},
         {'G','A','M','E','S',' ',' ',' ',' ',' ',' '},
         {'S','N','A','K','E',' ',' ',' ','E','F','I'}};

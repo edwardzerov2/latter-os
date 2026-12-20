@@ -217,7 +217,7 @@ static int storage_fat_roundtrip(struct block_device *disk){
     return equal(storage_data,storage_record,sizeof storage_record-1);
 }
 
-static int storage_access(u8 *game,u32 capacity){
+static int storage_access(u8 *game,u32 capacity,u8 *listing,u32 listing_capacity){
     if(!base||!usb_ready)return 0;
     u8 old_addr=addr,old_ep=ep,old_toggle=toggle,old_packet=packet;
     u32 old_speed=speed;
@@ -230,6 +230,9 @@ static int storage_access(u8 *game,u32 capacity){
         u32 size=0;
         ok=fat32_read_file(&usb_block_device,path,3,game,capacity,&size) &&
            size>=2 && game[0]=='M' && game[1]=='Z' ? (int)size : 0;
+    }else if(ok && listing){
+        ok=fat32_list_root(&usb_block_device,listing,listing_capacity);
+        if(ok==0)ok=-2;
     }else if(ok){
         ok=storage_fat_roundtrip(&usb_block_device);
     }
@@ -238,5 +241,6 @@ static int storage_access(u8 *game,u32 capacity){
     return ok;
 }
 
-int devices_storage_test(void){return storage_access(NULL,0);}
-int devices_read_game(u8 *buffer,u32 capacity){return storage_access(buffer,capacity);}
+int devices_storage_test(void){return storage_access(NULL,0,NULL,0);}
+int devices_read_game(u8 *buffer,u32 capacity){return storage_access(buffer,capacity,NULL,0);}
+int devices_list_root(u8 *buffer,u32 capacity){return storage_access(NULL,0,buffer,capacity);}

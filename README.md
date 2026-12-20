@@ -31,6 +31,8 @@ O arquivo `build/usb/Latter-USB.zip` contém a pasta EFI, a imagem FAT32 de 64 M
 
 O console inicial aceita teclado pelo firmware. `snake` carrega `EFI/GAMES/SNAKE.EFI` do volume de boot; `storage` grava e relê `EFI/LATTER.DAT` via UEFI. No modo `lab`, o kernel também enumera um dispositivo USB Mass Storage na segunda porta UHCI, acessa FAT32 e grava/relê `LATTER.DAT` por SCSI Bulk-Only. Esse caminho nativo ainda é inicial: suporta o volume FAT32 de teste e o arquivo de demonstração, não é um filesystem geral. O [roadmap](docs/roadmap.md) registra as próximas etapas.
 
+`fetch` mostra um resumo do sistema e do modo de console ativo. `ls` lista os nomes da raiz FAT32 do volume de boot; no modo `lab`, usa o driver USB nativo. Por enquanto, `ls` não aceita caminhos nem percorre subdiretórios.
+
 ## Verificação
 
 `make test` percorre a partição FAT32 e compara o executável EFI da imagem com o binário local. Depois executa o PE com serviços de firmware, portas e vídeo simulados. Os testes rodam em Linux x86-64. Para testar com QEMU e OVMF, consulte o guia. O boot em hardware físico ainda precisa de confirmação.

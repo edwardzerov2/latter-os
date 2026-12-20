@@ -19,6 +19,14 @@ int main(void){
     image[4][26]=3;image[4][28]=5;
     image[5][0]='h';image[5][1]='e';image[5][2]='l';image[5][3]='l';image[5][4]='o';
     u8 output[8]={0};u32 size=0;
+    u8 listing[64]={0};
+    assert(fat32_list_root(&disk,listing,sizeof listing)==11);
+    assert(!memcmp(listing,"LATTER.DAT\n",11));
+    assert(fat32_list_root(&disk,listing,10)==-1);
+    image[4][32]=0x41;image[4][32+11]=0x0f;
+    memcpy(image[4]+64,"GAMES      ",11);image[4][64+11]=0x10;
+    assert(fat32_list_root(&disk,listing,sizeof listing)==18);
+    assert(!memcmp(listing,"LATTER.DAT\nGAMES/\n",18));
     assert(fat32_read_file(&disk,&name,1,output,sizeof output,&size));
     assert(size==5&&!memcmp(output,"hello",5));
     assert(!fat32_read_file(&disk,&name,1,output,4,&size));

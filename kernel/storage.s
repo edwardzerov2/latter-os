@@ -25,6 +25,10 @@ storage_ok: .ascii "Armazenamento: gravado e relido.\n"
 .equ storage_ok_len, .-storage_ok
 storage_error: .ascii "Falha ao gravar ou reler EFI/LATTER.DAT.\n"
 .equ storage_error_len, .-storage_error
+list_error: .ascii "Falha ao listar a raiz FAT32.\n"
+.equ list_error_len, .-list_error
+list_empty: .ascii "Diretorio vazio.\n"
+.equ list_empty_len, .-list_empty
 
 .bss
 .align 8
@@ -39,8 +43,130 @@ data_size: .skip 8
 .align 16
 game_buffer: .skip 1048576
 data_readback: .skip 64
+.align 8
+list_size: .skip 8
+list_info: .skip 512
+list_name: .skip 256
+list_count: .skip 8
 
 .text
+# Read EFI_FILE_INFO records from the boot volume's root directory.
+firmware_list_root:
+    push r12
+    push r13
+    push r14
+    push r15
+    mov qword ptr [rip+loaded_image], 0
+    mov qword ptr [rip+file_system], 0
+    mov qword ptr [rip+volume_root], 0
+    mov qword ptr [rip+list_count], 0
+    mov rcx, [rip+image_handle]
+    lea rdx, [rip+loaded_image_guid]
+    lea r8, [rip+loaded_image]
+    mov rax, [rip+services]
+    firmware 152
+    test rax, rax
+    jnz .failed
+    mov rax, [rip+loaded_image]
+    test rax, rax
+    jz .failed
+    mov rcx, [rax+24]
+    lea rdx, [rip+simple_fs_guid]
+    lea r8, [rip+file_system]
+    mov rax, [rip+services]
+    firmware 152
+    test rax, rax
+    jnz .failed
+    mov rax, [rip+file_system]
+    test rax, rax
+    jz .failed
+    mov rcx, rax
+    lea rdx, [rip+volume_root]
+    firmware 8
+    test rax, rax
+    jnz .failed
+.next:
+    mov qword ptr [rip+list_size], 512
+    mov rcx, [rip+volume_root]
+    lea rdx, [rip+list_size]
+    lea r8, [rip+list_info]
+    mov rax, rcx
+    firmware 32
+    test rax, rax
+    jnz .failed
+    mov r13, [rip+list_size]
+    test r13, r13
+    jz .done
+    cmp r13, 82
+    jb .failed
+    cmp r13, 512
+    ja .failed
+    sub r13, 80
+    shr r13, 1
+    lea r14, [rip+list_info+80]
+    lea r15, [rip+list_name]
+    xor r12d, r12d
+.name:
+    cmp r12, r13
+    jae .failed
+    cmp r12, 254
+    jae .failed
+    movzx eax, word ptr [r14+r12*2]
+    test eax, eax
+    jz .print
+    cmp eax, 32
+    jb .replace
+    cmp eax, 126
+    jbe .append
+.replace:
+    mov al, '?'
+.append:
+    mov [r15+r12], al
+    inc r12
+    jmp .name
+.print:
+    mov rax, [rip+list_info+72]
+    test al, 16
+    jz .newline
+    mov byte ptr [r15+r12], '/'
+    inc r12
+.newline:
+    mov byte ptr [r15+r12], 10
+    inc r12
+    mov rsi, r15
+    mov rdx, r12
+    call write_all
+    inc qword ptr [rip+list_count]
+    jmp .next
+.done:
+    mov rcx, [rip+volume_root]
+    mov rax, rcx
+    firmware 16
+    mov qword ptr [rip+volume_root], 0
+    cmp qword ptr [rip+list_count], 0
+    jne .return
+    lea rsi, [rip+list_empty]
+    mov edx, OFFSET list_empty_len
+    call write_all
+.return:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    jmp run_shell
+.failed:
+    mov rcx, [rip+volume_root]
+    test rcx, rcx
+    jz .message
+    mov rax, rcx
+    firmware 16
+    mov qword ptr [rip+volume_root], 0
+.message:
+    lea rsi, [rip+list_error]
+    mov edx, OFFSET list_error_len
+    call write_all
+    jmp .return
+
 # Load the game from the FAT volume that contains this EFI application.
 launch_snake:
     mov rcx, [rip+image_handle]

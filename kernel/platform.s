@@ -38,6 +38,8 @@ memory_map: .skip 262144
 .align 16
 kernel_stack: .skip 1048576
 stack_end:
+.align 16
+native_list_buffer: .skip 2048
 
 .text
 .include "kernel/devices.s"
@@ -86,6 +88,8 @@ finish:
     je native_gamefile
     cmp edi,49
     je native_storage_check
+    cmp edi,53
+    je native_list_root
     jmp halt
 firmware_finish:
     cmp edi,43
@@ -97,6 +101,8 @@ normal_finish:
     je launch_game
     cmp edi,48
     je storage_check
+    cmp edi,52
+    je firmware_list_root
     cmp edi, 42
     je handoff
     mov rsp, [rip+firmware_rsp]
@@ -239,6 +245,23 @@ native_storage_check:
     jz .no_native_storage
     lea rsi, [rip+storage_device_ok]
     mov edx, OFFSET storage_device_ok_len
+    call write_all
+    jmp run_shell
+native_list_root:
+    lea rdi, [rip+native_list_buffer]
+    mov esi, 2048
+    device_call devices_list_root
+    cmp eax, -2
+    je .empty_list
+    test eax, eax
+    jle .no_native_storage
+    lea rsi, [rip+native_list_buffer]
+    mov edx, eax
+    call write_all
+    jmp run_shell
+.empty_list:
+    lea rsi, [rip+list_empty]
+    mov edx, OFFSET list_empty_len
     call write_all
     jmp run_shell
 .no_native_storage:
