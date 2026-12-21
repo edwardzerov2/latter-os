@@ -58,3 +58,15 @@ para as quatro operações de console e R14 para restaurar a pilha ao sair.
 O alvo `make test-native-snake` usa OVMF_CODE e OVMF_VARS indicados nas
 variáveis `OVMF` e `OVMF_VARS`. Ele inicia o QEMU com disco somente leitura,
 espera dois quadros pela serial e verifica a volta ao terminal ao enviar Q.
+
+**Validação de cadeias no host (etapa 3).** Para arquivos não vazios,
+o leitor exige o marcador de fim no último cluster correspondente ao
+tamanho declarado. Isso rejeita também cadeias com alocação excedente.
+Em falhas, o tamanho retornado é zero e o chamador deve descartar os
+dados parciais. O teste em memória cobre fragmentação, ciclos, fim
+prematuro, cluster defeituoso e arquivo vazio. Para rodá-lo sem firmware:
+
+```sh
+gcc -std=c11 -O2 -Wall -Wextra -Werror tests/fat32.c -o /tmp/latter-fat32
+/tmp/latter-fat32
+```

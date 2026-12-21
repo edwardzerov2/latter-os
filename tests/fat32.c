@@ -30,7 +30,32 @@ int main(void){
     assert(fat32_read_file(&disk,&name,1,output,sizeof output,&size));
     assert(size==5&&!memcmp(output,"hello",5));
     assert(!fat32_read_file(&disk,&name,1,output,4,&size));
+    // A fragmented file ends three bytes into the second cluster.
+    u8 large[516]={0};
+    image[4][28]=3;image[4][29]=2;
+    image[2][12]=6;image[2][13]=image[2][14]=image[2][15]=0;
+    memset(image[2]+24,0xff,4);
+    memset(image[5],0xa5,512);
+    memcpy(image[8],"end!",4);
+    assert(fat32_read_file(&disk,&name,1,large,sizeof large,&size));
+    assert(size==515&&!memcmp(large,image[5],512));
+    assert(!memcmp(large+512,"end",3)&&large[515]==0);
+
+    // A loop can provide enough bytes but never ends at the declared size.
+    memset(image[2]+24,0,4);
+    image[2][24]=3;
+    assert(!fat32_read_file(&disk,&name,1,large,sizeof large,&size));
+    assert(size==0);
+    image[2][12]=3;
+    assert(!fat32_read_file(&disk,&name,1,large,sizeof large,&size));
+    memset(image[2]+12,0xff,4);
+    assert(!fat32_read_file(&disk,&name,1,large,sizeof large,&size));
+    image[4][29]=0;
+    image[2][12]=0xf7; // Bad cluster even though the bytes fit.
+    assert(!fat32_read_file(&disk,&name,1,large,sizeof large,&size));
+    image[4][28]=image[4][26]=0;
+    assert(fat32_read_file(&disk,&name,1,NULL,0,&size)&&size==0);
     name[0]='X';
     assert(!fat32_read_file(&disk,&name,1,output,sizeof output,&size));
-    puts("FAT32: root lookup, cluster read and short-buffer rejection OK");
+    puts("FAT32: root lookup, fragmentation and chain validation OK");
 }
