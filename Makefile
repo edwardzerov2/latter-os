@@ -15,6 +15,21 @@ compiler:
 	fi
 	@test -x "$(LATTERC)" || { echo 'Configure LATTER_DIR ou LATTERC conforme o README.' >&2; exit 1; }
 
+RUNTIME = build/usb/lib.o build/usb/tasks.o build/usb/check.o build/usb/switch.o build/usb/x86.o
+KFLAGS = -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only
+build/usb/%.o: runtime/%.c runtime/latter.h
+	mkdir -p build/usb
+	$(CC) $(KFLAGS) -c $< -o $@
+build/usb/switch.o: runtime/switch.s
+	mkdir -p build/usb
+	as --64 -o $@ $<
+
+.PHONY: test-runtime
+test-runtime:
+	mkdir -p build/usb
+	$(CC) $(KFLAGS) $(foreach symbol,malloc free calloc realloc memset memcpy memmove memcmp strlen strcmp,-D$(symbol)=lt_$(symbol)) -o build/usb/runtime-test tests/runtime.c runtime/lib.c runtime/tasks.c runtime/check.c runtime/switch.s
+	build/usb/runtime-test
+
 # Rebuild when a different compiler is selected, even if its timestamp is older.
 build/usb/devices.o: drivers/devices.c drivers/io.h drivers/pc.h drivers/memory.h drivers/types.h drivers/net.h drivers/usb.h drivers/block.h drivers/fat32.h drivers/storage.h
 	mkdir -p build/usb
@@ -31,20 +46,20 @@ build/usb/native.bin: $(LATTER_DIR)/examples/snake.ltr $(LATTERC) apps/runtime.s
 	as --64 -o build/usb/native.o build/usb/native.s
 	ld -T apps/flat.ld --oformat=binary -o $@ build/usb/native.o
 
-build/usb/BOOTX64.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr kernel/kernel.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
+build/usb/BOOTX64.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr kernel/kernel.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o $(RUNTIME)
 	mkdir -p build/usb
 	"$(LATTERC)" < kernel/kernel.ltr > build/usb/kernel.s
 	as --64 -o build/usb/kernel.o build/usb/kernel.s
 	ld -mi386pep --image-base 0x400000 --subsystem 10 --entry efi_main \
-		--no-insert-timestamp --enable-reloc-section --strip-all -o $@ build/usb/kernel.o build/usb/devices.o
+		--no-insert-timestamp --enable-reloc-section --strip-all -o $@ build/usb/kernel.o build/usb/devices.o $(RUNTIME)
 
-build/usb/GAMES/SNAKE.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr ../latter/examples/snake.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o
+build/usb/GAMES/SNAKE.EFI: build/usb/native.bin ../latter/compiler/mailman.ltr ../latter/examples/snake.ltr $(wildcard kernel/*.s kernel/*.inc) build/usb/devices.o $(RUNTIME)
 	mkdir -p build/usb/GAMES
 	sed '1s/^Dear Main,/Dear Kernel,/' ../latter/examples/snake.ltr > build/usb/snake-kernel.ltr
 	"$(LATTERC)" < build/usb/snake-kernel.ltr > build/usb/snake.s
 	as --64 -o build/usb/snake.o build/usb/snake.s
 	ld -mi386pep --image-base 0x400000 --subsystem 10 --entry efi_main \
-		--no-insert-timestamp --enable-reloc-section --strip-all -o $@ build/usb/snake.o build/usb/devices.o
+		--no-insert-timestamp --enable-reloc-section --strip-all -o $@ build/usb/snake.o build/usb/devices.o $(RUNTIME)
 
 build/usb/latter-uefi.img: build/usb/BOOTX64.EFI build/usb/GAMES/SNAKE.EFI tools/usb_image.py
 	$(PYTHON) tools/usb_image.py build/usb/BOOTX64.EFI build/usb/GAMES/SNAKE.EFI
@@ -53,7 +68,7 @@ build/usb/latter-uefi.img: build/usb/BOOTX64.EFI build/usb/GAMES/SNAKE.EFI tools
 build/usb/Latter-USB.zip: build/usb/latter-uefi.img docs/usb.md tools/usb_zip.py
 	$(PYTHON) tools/usb_zip.py
 
-test-usb: usb
+test-usb: usb test-runtime
 	$(PYTHON) tests/uefi/disk.py
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/check tests/uefi/host.c
 	build/usb/check
@@ -110,3 +125,8 @@ qemu-lab: usb
 .PHONY: test-native-snake
 test-native-snake: usb
 	$(PYTHON) tests/uefi/native_snake.py "$(USB_IMAGE)" "$(OVMF)" "$(OVMF_VARS)"
+
+.PHONY: test-native-runtime
+test-native-runtime: usb
+	@test -r "$(OVMF)" -a -r "$(OVMF_VARS)" || { echo 'Defina OVMF e OVMF_VARS'; exit 1; }
+	QEMU_RAM="$(QEMU_RAM)" $(PYTHON) tests/uefi/runtime.py "$(USB_IMAGE)" "$(OVMF)" "$(OVMF_VARS)"

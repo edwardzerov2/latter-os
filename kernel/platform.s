@@ -99,6 +99,8 @@ finish:
     je native_list_efi
     cmp edi,57
     je native_list_games
+    cmp edi,63
+    jae runtime_query
     cmp edi,60
     jb .pc_commands
     cmp edi,62

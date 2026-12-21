@@ -274,7 +274,7 @@ int main(int argc,char **argv){
     nic=mmap(NULL,131072,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     assert(nic!=MAP_FAILED);
     nic[0x5400/4]=0x03020102;nic[0x5404/4]=0x80000504;nic[2]=2;
-    rx="ram\rrom\rramtest\rstatus\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
+    rx="ctest\rsched\rvmtest\rinttest\rram\rrom\rramtest\rstatus\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
     if(lab)rx="";
     if(!sigsetjmp(stopped,1)){
         entry(table,table);assert(0);
@@ -295,6 +295,8 @@ int main(int argc,char **argv){
     assert(strstr(serial,"UEFI 2.70 | Test | rev 42"));
     assert(strstr(serial,"RAM de runtime UEFI (KiB): 4"));
     assert(strstr(serial,"RAM 4 KiB: OK"));
+    assert(strstr(serial,"C heap OK") && strstr(serial,"Scheduler OK"));
+    assert(strstr(serial,"Requer lab"));
     int ink=0;
     for(unsigned i=0;i<656*480;i++){
         assert(pixels[i]==0x171717 || pixels[i]==0xdadada || pixels[i]==0xaaaaaa);

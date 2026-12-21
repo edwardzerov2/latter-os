@@ -112,5 +112,32 @@ Após `boot` ou `lab`, execute:
 O alocador físico assume mapeamento identidade e execução sem concorrência.
 Só usa páginas convencionais entre 1 MiB e 4 GiB, excluindo páginas
 protegidas, especiais ou de runtime. O kernel mantém as áreas de boot
-reservadas. Mapa inválido desativa alocações. Sem memória virtual própria,
-heap de objetos, swap ou isolamento de processos nesta versão.
+reservadas. Mapa inválido desativa alocações. Sem paginação permanente própria,
+swap ou isolamento de processos nesta versão.
+
+## Runtime x86-64 experimental
+
+No terminal nativo (`boot` ou `lab`):
+
+- `ctest` aloca, move, redimensiona e libera memória. O heap estático de
+  512 KiB tem alinhamento de 16 bytes e reúne blocos livres adjacentes.
+  A interface em runtime/latter.h oferece dez funções de memória e strings.
+- `sched` intercala duas tarefas cooperativas e verifica a ordem. Há quatro
+  slots com pilhas de 16 KiB. Cada tarefa deve devolver o controle com
+  task_yield ou retornar. O chamador avança a fila com task_step. Apenas
+  tarefas de kernel, uma CPU, ABI System V sem SIMD nem ponto flutuante.
+
+Somente no QEMU, modo `lab`, com imagem descartável:
+
+- `vmtest` requer cinco páginas livres, paginação de quatro níveis, slot
+  256 da PML4 livre, mapeamento identidade e PCID desligado. Copia a raiz
+  ativa, adiciona um endereço virtual de supervisor, troca CR3, verifica
+  a escrita pelo segundo endereço, restaura CR3 e libera as páginas.
+- `inttest` copia a IDT atual, instala uma porta de interrupção de nível
+  zero, executa INT 0xF1 e volta por IRETQ. Restaura a IDT. As interrupções
+  externas continuam desabilitadas. Não há preempção nem recuperação de
+  falhas de página. Se uma dessas experiências travar, reinicie a VM.
+
+`make test-runtime` testa a troca de pilhas e o heap no host e valida as
+estruturas de paginação e da IDT em memória. `make test-native-runtime`
+requer QEMU, OVMF e OVMF_VARS. Executa os comandos pela serial da VM.

@@ -74,3 +74,40 @@ pc_query:
     jmp run_shell
 notice pc_lab_only, "Use o modo lab para rtc e lspci."
 notice pc_unavailable, "Dispositivo indisponivel."
+
+runtime_query:
+    cmp edi,63
+    je .libtest
+    cmp edi,64
+    je .schedtest
+    cmp byte ptr [rip+lab_mode],0
+    je runtime_lab
+    cmp edi,65
+    je .vmtest
+    cmp edi,66
+    jne halt
+    device_call interrupt_check
+    test eax,eax
+    jz runtime_failed
+    jmp interrupt_ok
+.vmtest:
+    device_call vm_check
+    test eax,eax
+    jz runtime_failed
+    jmp vm_ok
+.libtest:
+    device_call libc_check
+    test eax,eax
+    jz runtime_failed
+    jmp lib_ok
+.schedtest:
+    device_call task_check
+    test eax,eax
+    jz runtime_failed
+    jmp sched_ok
+notice runtime_lab, "Requer lab."
+notice runtime_failed, "Teste falhou ou recurso indisponivel."
+notice interrupt_ok, "INT F1 OK"
+notice vm_ok, "VM alias OK"
+notice lib_ok, "C heap OK"
+notice sched_ok, "Scheduler OK"

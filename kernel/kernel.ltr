@@ -2,7 +2,7 @@ Dear Kernel,
 
     # Fixed-length command names are compared against the first word.
     Define Match(line: Int[], n: Int, offset: Int, size: Int): Int,
-        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbpingsnakestoragegamefilekeytestfetchlsrtclspciramromramtest".
+        Keep commands: String = "helpechoclearaboutbootexithaltstatuslabnetusbpingsnakestoragegamefilekeytestfetchlsrtclspciramromramtestctestschedvmtestinttest".
         If n != size, Return 0. End.
         Let i: Int = 0.
         While i < n,
@@ -43,6 +43,7 @@ Dear Kernel,
             Say "help  echo TEXTO  clear  about  status  fetch".
             Say "ls [EFI|EFI/GAMES]  lista o volume de boot".
             If Native(),
+                Say "ctest  sched  |  vmtest  inttest (lab)".
                 Say "ram  rom  ramtest (uma pagina de 4 KiB)".
                 Say "net  usb  ping  rtc  lspci  (modo lab)".
                 Say "keytest espera uma tecla por 500 ms".
@@ -105,6 +106,10 @@ Dear Kernel,
         If Match(line,k,36,3) And Not Native(), Return 43. End.
         If Match(line,k,91,3) And Native(), Return 60. End.
         If Match(line,k,94,3) And Native(), Return 61. End.
+        If Match(line,k,104,5) And Native(), Return 63. End.
+        If Match(line,k,109,5) And Native(), Return 64. End.
+        If Match(line,k,114,6) And Native(), Return 65. End.
+        If Match(line,k,120,7) And Native(), Return 66. End.
         If Match(line,k,97,7) And Native(), Return 62. End.
         If Match(line,k,83,3) And Native(), Return 58. End.
         If Match(line,k,86,5) And Native(), Return 59. End.
