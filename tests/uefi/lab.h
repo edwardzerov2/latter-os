@@ -4,7 +4,7 @@ static int lab;
 static D cfg,flbase;
 static volatile D *nic;
 static unsigned usb_step,net_tail,net_head;
-static const char script[]="rtc\rlspci\rusb\rnet\rping\rhalt\r";
+static const char script[]="display\riqrtc\rlspci\rusb\rnet\rping\rhalt\r";
 static void model_keyboard(void){
     if(!flbase)return;
     D *frame=(D *)(uintptr_t)flbase;

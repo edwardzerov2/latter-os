@@ -15,7 +15,7 @@ compiler:
 	fi
 	@test -x "$(LATTERC)" || { echo 'Configure LATTER_DIR ou LATTERC conforme o README.' >&2; exit 1; }
 
-RUNTIME = build/usb/lib.o build/usb/tasks.o build/usb/check.o build/usb/switch.o build/usb/x86.o
+RUNTIME = build/usb/display.o build/usb/lib.o build/usb/tasks.o build/usb/check.o build/usb/switch.o build/usb/x86.o
 KFLAGS = -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only
 build/usb/%.o: runtime/%.c runtime/latter.h
 	mkdir -p build/usb
@@ -81,6 +81,9 @@ test-usb: usb test-runtime
 	build/usb/fat32-test
 	$(CC) -o build/usb/screen-test tests/screen.s
 	build/usb/screen-test
+	printf '.section .rodata\n.global glyphs\nglyphs:\n.include "kernel/font.inc"\n.section .note.GNU-stack,"",@progbits\n' | as --64 -o build/usb/font.o
+	$(CC) -O2 -Wall -Wextra -Werror -o build/usb/display-test tests/display.c build/usb/font.o
+	build/usb/display-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/gamefile-test tests/gamefile.c
 	build/usb/gamefile-test build/usb/latter-uefi.img build/usb/GAMES/SNAKE.EFI
 

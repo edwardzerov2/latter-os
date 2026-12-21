@@ -141,3 +141,13 @@ Somente no QEMU, modo `lab`, com imagem descartável:
 `make test-runtime` testa a troca de pilhas e o heap no host e valida as
 estruturas de paginação e da IDT em memória. `make test-native-runtime`
 requer QEMU, OVMF e OVMF_VARS. Executa os comandos pela serial da VM.
+
+## Tela gráfica
+
+Abra o QEMU com uma janela de vídeo e escolha `lab` ou `boot` no prompt
+UEFI. No prompt nativo, digite `display`. Use I para ocultar ou mostrar o
+painel e Q para voltar ao terminal. A serial também aceita essas teclas.
+A saída gráfica usa o framebuffer GOP em RGBX ou BGRX de 32 bits a partir
+de 640×400. A resolução vem do firmware. O desenho é feito pela CPU.
+O painel informa o heap livre em KiB inteiros. O programa não inicia um
+servidor de janelas e não requer Mesa.

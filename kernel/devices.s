@@ -111,3 +111,43 @@ notice interrupt_ok, "INT F1 OK"
 notice vm_ok, "VM alias OK"
 notice lib_ok, "C heap OK"
 notice sched_ok, "Scheduler OK"
+
+open_display:
+    cmp qword ptr [rip+fb],0
+    je display_missing
+    lea rsi,[rip+display_message]
+    mov edx,OFFSET display_len
+    call write_all
+    mov dword ptr [rip+panel_visible],1
+.redraw:
+    mov rdi,[rip+fb]
+    mov esi,[rip+fb_width]
+    mov edx,[rip+fb_height]
+    mov ecx,[rip+stride]
+    shr ecx,2
+    mov r8d,[rip+fb_format]
+    mov r9d,[rip+panel_visible]
+    device_call display_draw
+    test eax,eax
+    jz display_missing
+.next_key:
+    mov rax,-1
+    call read_byte
+    cmp eax,27
+    je .close_display
+    or eax,32
+    cmp eax,'q'
+    je .close_display
+    cmp eax,'i'
+    jne .next_key
+    xor dword ptr [rip+panel_visible],1
+    jmp .redraw
+.close_display:
+    mov al,12
+    call put_byte
+    jmp run_shell
+notice display_missing, "GOP indisponivel. Use uma VM com video."
+.pushsection .rodata
+display_message: .ascii "Display GOP | I painel | Q terminal\n"
+.equ display_len, .-display_message
+.popsection

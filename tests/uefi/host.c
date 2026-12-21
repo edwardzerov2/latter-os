@@ -211,6 +211,7 @@ static const B scans[]={0x12,0x2e,0x23,0x18,0x39,0x19,0x1f,0x03,0x1c,
                          0x23,0x1e,0x26,0x14,0x1c,0};
 static int scan, steps;
 static const char *rx;
+static int frames_seen;
 #include "lab.h"
 static void emulate(int sig,siginfo_t *unused,void *ctx){
     (void)sig;(void)unused;
@@ -225,7 +226,14 @@ static void emulate(int sig,siginfo_t *unused,void *ctx){
         case 0xf4:siglongjmp(stopped,1); // hlt
         case 0xec: // in al,dx
             if(port==0x3fd) val=32+!!*rx;
-            else if(port==0x3f8 && *rx)val=*rx++;
+            else if(port==0x3f8 && *rx){
+                if(pixels[0]==0x101319){
+                    assert(pixels[640]==0x171717);
+                    assert(pixels[140*656+24]==(frames_seen==1?0x262932:0xd1b89c));
+                    frames_seen++;
+                }
+                val=*rx++;
+            }
             else if(port==0x64){if(lab)model_keyboard();val=!lab && !!scans[scan];}
             else if(port==0x60 && scans[scan])val=scans[scan++];
             else _exit(92);
@@ -274,12 +282,13 @@ int main(int argc,char **argv){
     nic=mmap(NULL,131072,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     assert(nic!=MAP_FAILED);
     nic[0x5400/4]=0x03020102;nic[0x5404/4]=0x80000504;nic[2]=2;
-    rx="ctest\rsched\rvmtest\rinttest\rram\rrom\rramtest\rstatus\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
+    rx="display\riiqctest\rsched\rvmtest\rinttest\rram\rrom\rramtest\rstatus\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
     if(lab)rx="";
     if(!sigsetjmp(stopped,1)){
         entry(table,table);assert(0);
     }
     if(lab){
+        assert(strstr(serial,"Display GOP"));
         assert(exited && usb_step>=2*(sizeof script-1)-1 && net_head==2);
         assert(strstr(serial,"12:34:56") && strstr(serial,"00:01.0 8086:100e 0200"));
         assert(strstr(serial,"HID configurado") && strstr(serial,"link ativo") &&
@@ -287,6 +296,7 @@ int main(int argc,char **argv){
         puts("PE: lab via simulated PCI, USB HID typing, E1000 ARP and ICMP OK");
         return 0;
     }
+    assert(frames_seen==3 && strstr(serial,"Display GOP"));
     assert(exited && attempts==2 && !*keys && !*rx && !scans[scan]);
     assert(strstr(serial,"kernel ativo") && strstr(serial,"\r\nserial\r\n")
         && strstr(serial,"\r\nps2\r\n") && strstr(serial,"USB Mass Storage nativo indisponivel.")

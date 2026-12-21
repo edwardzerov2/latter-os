@@ -9,6 +9,10 @@ gop_guid:
 .align 8
 gop: .skip 8
 fb: .skip 8
+fb_width: .skip 4
+fb_height: .skip 4
+fb_format: .skip 4
+panel_visible: .skip 4
 stride: .skip 8
 pixel_count: .skip 8
 column: .skip 8
@@ -49,6 +53,12 @@ find_screen:
     mov [rip+stride], r8
     mov rax, [rax+24]
     mov [rip+fb], rax
+    mov eax,[rdx+4]
+    mov [rip+fb_width],eax
+    mov eax,[rdx+8]
+    mov [rip+fb_height],eax
+    mov eax,[rdx+12]
+    mov [rip+fb_format],eax
 no_screen:
     ret
 
@@ -187,6 +197,7 @@ show_cursor:
     mov eax, 0xaaaaaa
     jmp cursor
 .section .rodata
+.global glyphs
 glyphs:
 .include "kernel/font.inc"
 .text
