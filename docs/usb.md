@@ -94,3 +94,23 @@ Use `lspci` para consultar o barramento 00. Por exemplo, em
 o segundo identifica fabricante e dispositivo, e o último contém classe
 e subclasse em hexadecimal. O endereço varia conforme a configuração.
 A consulta não percorre pontes nem altera a configuração dos dispositivos.
+
+## Memória e firmware
+
+Use `QEMU_RAM=1G` no comando make para alterar o padrão de 256 MiB.
+Após `boot` ou `lab`, execute:
+
+- `ram` mostra memória convencional do mapa final UEFI, saldo do alocador
+  e quantidade de páginas disponíveis. A RAM instalada inclui regiões
+  reservadas e por isso pode ser maior.
+- `ramtest` reserva uma página de 4 KiB, verifica dois padrões e libera
+  a página. O teste não percorre toda a memória.
+- `rom` mostra fabricante, revisão do firmware, versão UEFI e memória
+  de código/dados de runtime. O último valor mede RAM. O tamanho do
+  arquivo OVMF_CODE é verificado no host pelo iniciador lab.sh do ZIP.
+
+O alocador físico assume mapeamento identidade e execução sem concorrência.
+Só usa páginas convencionais entre 1 MiB e 4 GiB, excluindo páginas
+protegidas, especiais ou de runtime. O kernel mantém as áreas de boot
+reservadas. Mapa inválido desativa alocações. Sem memória virtual própria,
+heap de objetos, swap ou isolamento de processos nesta versão.

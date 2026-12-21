@@ -191,9 +191,13 @@ static EFI U start_image(void *image,U *exit_size,void **exit_data){
 static EFI U unload_image(void *image){
     assert(image==child && !exited);unloaded++;return 0;
 }
+static B *ram;
 static EFI U getmap(U *size,void *map,U *key,U *desc,D *version){
     assert(*size>=4096 && map && !exited);
-    *desc=48;*key=++maps;*version=1;*size=48;
+    *desc=48;*key=++maps;*version=1;*size=96;
+    U entries[12]={7,(U)ram,0,attempts?2:1};
+    entries[6]=6;entries[7]=(U)ram+8192;entries[9]=1;
+    memcpy(map,entries,sizeof entries);
     return failed_map ? 0x8000000000000005ULL : 0;
 }
 static EFI U leave(void *handle,U key){
@@ -240,6 +244,10 @@ int main(int argc,char **argv){
     struct sigaction sa={.sa_sigaction=emulate,.sa_flags=SA_SIGINFO};
     assert(!sigaction(SIGSEGV,&sa,0));
     alarm(8);
+    ram=mmap(NULL,12288,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
+    assert(ram!=MAP_FAILED);
+    static W vendor[]={'T','e','s','t',0};
+    table[1]=(void *)0x20046;table[3]=vendor;table[4]=(void *)42;
     table[6]=in;table[8]=out;table[12]=bs;
     in[1]=next;in[2]=in;out[1]=output;out[6]=clear;
     bs[32]=watchdog;bs[12]=waitkey;bs[40]=locate;bs[7]=getmap;bs[29]=leave;
@@ -266,7 +274,7 @@ int main(int argc,char **argv){
     nic=mmap(NULL,131072,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     assert(nic!=MAP_FAILED);
     nic[0x5400/4]=0x03020102;nic[0x5404/4]=0x80000504;nic[2]=2;
-    rx="status\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
+    rx="ram\rrom\rramtest\rstatus\recho serial\rstorage\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
     if(lab)rx="";
     if(!sigsetjmp(stopped,1)){
         entry(table,table);assert(0);
@@ -283,6 +291,10 @@ int main(int argc,char **argv){
     assert(strstr(serial,"kernel ativo") && strstr(serial,"\r\nserial\r\n")
         && strstr(serial,"\r\nps2\r\n") && strstr(serial,"USB Mass Storage nativo indisponivel.")
         && strstr(serial,"CPU parada."));
+    assert(strstr(serial,"Livre no alocador (KiB): 8"));
+    assert(strstr(serial,"UEFI 2.70 | Test | rev 42"));
+    assert(strstr(serial,"RAM de runtime UEFI (KiB): 4"));
+    assert(strstr(serial,"RAM 4 KiB: OK"));
     int ink=0;
     for(unsigned i=0;i<656*480;i++){
         assert(pixels[i]==0x171717 || pixels[i]==0xdadada || pixels[i]==0xaaaaaa);

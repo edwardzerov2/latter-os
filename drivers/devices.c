@@ -1,4 +1,5 @@
 #include "io.h"
+#include "memory.h"
 #include "pc.h"
 #include "usb.h"
 #include "block.h"

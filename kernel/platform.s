@@ -63,6 +63,11 @@ efi_main:
     mov rax, [rdx+96]
     mov [rip+services], rax
     mov byte ptr [rip+native_mode], 0
+    mov rdi,[rdx+24]
+    mov esi,[rdx+32]
+    mov edx,[rdx+8]
+    device_call firmware_snapshot
+    mov rax,[rip+services]
     xor ecx, ecx
     xor edx, edx
     xor r8d, r8d
@@ -94,6 +99,15 @@ finish:
     je native_list_efi
     cmp edi,57
     je native_list_games
+    cmp edi,60
+    jb .pc_commands
+    cmp edi,62
+    ja halt
+    mov esi,edi
+    lea rdi,[rip+pc_buffer]
+    device_call memory_report
+    jmp .pc_output
+.pc_commands:
     cmp edi,58
     je pc_query
     cmp edi,59
@@ -175,6 +189,11 @@ native_start:
     cli
     cld
     mov byte ptr [rip+native_mode], 1
+    lea rdi,[rip+memory_map]
+    mov rsi,[rip+map_size]
+    mov rdx,[rip+desc_size]
+    mov ecx,[rip+desc_version]
+    device_call memory_start
     call serial_init
     cmp byte ptr [rip+lab_mode],0
     je ready_tty

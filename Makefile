@@ -4,6 +4,7 @@ LATTER_DIR ?= ../latter
 LATTERC ?= $(LATTER_DIR)/build/stage1
 PYTHON ?= python3
 USB_IMAGE ?= build/usb/latter-uefi.img
+QEMU_RAM ?= 256M
 .PHONY: usb all clean test test-usb qemu-usb qemu-usb-32g test-image-32g compiler
 all: usb
 usb: compiler build/usb/Latter-USB.zip
@@ -15,7 +16,7 @@ compiler:
 	@test -x "$(LATTERC)" || { echo 'Configure LATTER_DIR ou LATTERC conforme o README.' >&2; exit 1; }
 
 # Rebuild when a different compiler is selected, even if its timestamp is older.
-build/usb/devices.o: drivers/devices.c drivers/io.h drivers/pc.h drivers/types.h drivers/net.h drivers/usb.h drivers/block.h drivers/fat32.h drivers/storage.h
+build/usb/devices.o: drivers/devices.c drivers/io.h drivers/pc.h drivers/memory.h drivers/types.h drivers/net.h drivers/usb.h drivers/block.h drivers/fat32.h drivers/storage.h
 	mkdir -p build/usb
 	$(CC) -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only -c $< -o $@
 
@@ -59,6 +60,8 @@ test-usb: usb
 	build/usb/check lab
 	$(CC) -no-pie -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/devices-test tests/devices.c
 	build/usb/devices-test
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/memory-test tests/memory.c
+	build/usb/memory-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/fat32-test tests/fat32.c
 	build/usb/fat32-test
 	$(CC) -o build/usb/screen-test tests/screen.s
@@ -68,7 +71,7 @@ test-usb: usb
 
 qemu-usb: usb
 	@test -r "$(OVMF)" || { echo 'Indique o arquivo de firmware em OVMF=/caminho/OVMF_CODE.fd'; exit 1; }
-	qemu-system-x86_64 -machine q35 -m 256 -bios "$(OVMF)" -nic none \
+	qemu-system-x86_64 -machine q35 -m "$(QEMU_RAM)" -bios "$(OVMF)" -nic none \
 		-drive if=none,id=stick,format=raw,file="$(USB_IMAGE)" \
 		-device qemu-xhci -device usb-storage,drive=stick,bootindex=1 -serial stdio
 
@@ -81,7 +84,7 @@ test-image-32g: usb build/usb/latter-uefi-32g.img
 qemu-usb-32g: usb build/usb/latter-uefi-32g.img
 	$(PYTHON) tests/uefi/disk.py build/usb/latter-uefi-32g.img
 	@test -r "$(OVMF)" || { echo 'Indique OVMF=/caminho/OVMF.4m.fd'; exit 1; }
-	qemu-system-x86_64 -machine q35 -m 256 -bios "$(OVMF)" -nic none \
+	qemu-system-x86_64 -machine q35 -m "$(QEMU_RAM)" -bios "$(OVMF)" -nic none \
 		-drive if=none,id=stick,format=raw,file=build/usb/latter-uefi-32g.img \
 		-device qemu-xhci -device usb-storage,drive=stick,bootindex=1 -serial stdio
 
@@ -95,7 +98,7 @@ qemu-lab: usb
 	@test -r "$(OVMF)" -a -r "$(OVMF_VARS)" || { echo 'Defina OVMF e OVMF_VARS conforme o README'; exit 1; }
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	cp "$(OVMF_VARS)" "$$work/vars.fd"; chmod u+w "$$work/vars.fd"; \
-	qemu-system-x86_64 -machine pc,usb=off -m 256 -no-reboot \
+	qemu-system-x86_64 -machine pc,usb=off -m "$(QEMU_RAM)" -no-reboot \
 		-drive if=pflash,unit=0,format=raw,readonly=on,file="$(OVMF)" \
 		-drive if=pflash,unit=1,format=raw,file="$$work/vars.fd" \
 		-drive if=none,id=stick,format=raw,file="$(USB_IMAGE)" \
