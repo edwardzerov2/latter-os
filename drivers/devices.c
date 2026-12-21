@@ -42,3 +42,14 @@ int devices_ping(void){return ping_gateway();}
 
 // One polling interval for timed native console reads.
 void devices_wait_tick(void){wait_ms(1);}
+
+// Raw HID snapshots keep simultaneous keys and releases for game input.
+unsigned game_frame(void){return base?in16(base+6)&2047:0;}
+int game_keyboard(u8 *state){
+    if(!state)return usb_ready;
+    if(!usb_ready)return 0;
+    (void)usb_poll();
+    read_at=queued;
+    copy(state,previous,8);
+    return usb_ready;
+}

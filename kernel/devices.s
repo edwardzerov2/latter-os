@@ -151,3 +151,28 @@ notice display_missing, "GOP indisponivel. Use uma VM com video."
 display_message: .ascii "Display GOP | I painel | Q terminal\n"
 .equ display_len, .-display_message
 .popsection
+
+game_probe:
+    cmp byte ptr [rip+lab_mode],0
+    je runtime_lab
+    device_call devices_usb
+    test eax,eax
+    jz no_usb
+    mov rdi,[rip+fb]
+    mov esi,[rip+fb_width]
+    mov edx,[rip+fb_height]
+    mov ecx,[rip+stride]
+    shr ecx,2
+    mov r8d,[rip+fb_format]
+    device_call game_video
+    test eax,eax
+    jz display_missing
+    device_call game_test
+    push rax
+    mov al,12
+    call put_byte
+    pop rax
+    test eax,eax
+    jz runtime_failed
+    jmp game_probe_ok
+notice game_probe_ok, "DGTEST concluido."

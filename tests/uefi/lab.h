@@ -4,7 +4,7 @@ static int lab;
 static D cfg,flbase;
 static volatile D *nic;
 static unsigned usb_step,net_tail,net_head;
-static const char script[]="display\riqrtc\rlspci\rusb\rnet\rping\rhalt\r";
+static const char script[]="dgtest\raqdisplay\riqrtc\rlspci\rusb\rnet\rping\rhalt\r";
 static void model_keyboard(void){
     if(!flbase)return;
     D *frame=(D *)(uintptr_t)flbase;
@@ -61,6 +61,7 @@ static void model_wire(void){
     net_tail=(net_tail+1)%8;net_head=(net_head+1)%8;
 }
 static int lab_io(greg_t *r){
+    static unsigned frame=2046;
     B *pc=(B *)r[REG_RIP];
     W port=r[REG_RDX];
     static B index_reg;
@@ -87,7 +88,7 @@ static int lab_io(greg_t *r){
         default:r[REG_RAX]=0xffffffffu;
         }
     }else if(*pc==0x66 && (pc[1]==0xed||pc[1]==0xef)){
-        if(pc[1]==0xed)r[REG_RAX]=(r[REG_RAX]&~65535LL)|(port==0xc010?5:0);
+        if(pc[1]==0xed)r[REG_RAX]=(r[REG_RAX]&~65535LL)|(port==0xc010?5:port==0xc006?(frame++&2047):0);
         r[REG_RIP]++;
     }else if((*pc==0xe4 || *pc==0xe6) && (pc[1]==0x61||pc[1]==0x43||pc[1]==0x42)){
         if(*pc==0xe4){

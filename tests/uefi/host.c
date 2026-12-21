@@ -289,6 +289,7 @@ int main(int argc,char **argv){
     }
     if(lab){
         assert(strstr(serial,"Display GOP"));
+        assert(strstr(serial,"DGTEST concluido."));
         assert(exited && usb_step>=2*(sizeof script-1)-1 && net_head==2);
         assert(strstr(serial,"12:34:56") && strstr(serial,"00:01.0 8086:100e 0200"));
         assert(strstr(serial,"HID configurado") && strstr(serial,"link ativo") &&

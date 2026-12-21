@@ -15,7 +15,7 @@ compiler:
 	fi
 	@test -x "$(LATTERC)" || { echo 'Configure LATTER_DIR ou LATTERC conforme o README.' >&2; exit 1; }
 
-RUNTIME = build/usb/display.o build/usb/lib.o build/usb/tasks.o build/usb/check.o build/usb/switch.o build/usb/x86.o
+RUNTIME = build/usb/dg.o build/usb/display.o build/usb/lib.o build/usb/tasks.o build/usb/check.o build/usb/switch.o build/usb/x86.o
 KFLAGS = -O2 -Wall -Wextra -Werror -ffreestanding -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident -mno-red-zone -mgeneral-regs-only
 build/usb/%.o: runtime/%.c runtime/latter.h
 	mkdir -p build/usb
@@ -84,6 +84,8 @@ test-usb: usb test-runtime
 	printf '.section .rodata\n.global glyphs\nglyphs:\n.include "kernel/font.inc"\n.section .note.GNU-stack,"",@progbits\n' | as --64 -o build/usb/font.o
 	$(CC) -O2 -Wall -Wextra -Werror -o build/usb/display-test tests/display.c build/usb/font.o
 	build/usb/display-test
+	$(CC) -O2 -Wall -Wextra -Werror -o build/usb/dg-test tests/dg.c build/usb/font.o
+	build/usb/dg-test
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -o build/usb/gamefile-test tests/gamefile.c
 	build/usb/gamefile-test build/usb/latter-uefi.img build/usb/GAMES/SNAKE.EFI
 
@@ -133,3 +135,8 @@ test-native-snake: usb
 test-native-runtime: usb
 	@test -r "$(OVMF)" -a -r "$(OVMF_VARS)" || { echo 'Defina OVMF e OVMF_VARS'; exit 1; }
 	QEMU_RAM="$(QEMU_RAM)" $(PYTHON) tests/uefi/runtime.py "$(USB_IMAGE)" "$(OVMF)" "$(OVMF_VARS)"
+
+.PHONY: check-dg-api
+check-dg-api:
+	mkdir -p build/usb
+	$(CC) $(KFLAGS) -DLATTER_DG_ENGINE -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -I"$(DG_INCLUDE)" -c runtime/dg.c -o build/usb/dg-api.o

@@ -151,3 +151,25 @@ A saída gráfica usa o framebuffer GOP em RGBX ou BGRX de 32 bits a partir
 de 640×400. A resolução vem do firmware. O desenho é feito pela CPU.
 O painel informa o heap livre em KiB inteiros. O programa não inicia um
 servidor de janelas e não requer Mesa.
+
+## Diagnóstico de plataforma para DoomGeneric
+
+No QEMU com vídeo e teclado USB, digite `lab` e depois `dgtest`.
+O cartão de teste é estático. Pressione e solte teclas para atualizar o
+código e o tempo. Q ou Esc volta ao terminal. Há um limite de cerca de 30 s.
+A janela precisa ter foco. Esta tela lê o teclado HID da VM, sem COM1.
+
+O adaptador em runtime/dg.c apresenta pixels de 32 bits a 320×200 em 4:3.
+O contador de milissegundos usa FRNUM do UHCI e exige uma amostra em menos
+de 2048 ms para não perder voltas. Sem áudio, mouse ou aceleração 3D.
+Para conferir a interface com os cabeçalhos de ozkl/doomgeneric:
+
+```sh
+make check-dg-api DG_INCLUDE=/caminho/doomgeneric/doomgeneric
+```
+
+Esse alvo só compila o objeto da plataforma. O diagnóstico padrão fornece
+seu próprio buffer. A integração futura precisa ligar o motor em lugar do
+diagnóstico, chamar game_video antes da inicialização, ampliar o heap,
+fornecer as funções C ausentes e ler os dados de um IWAD compatível.
+O pacote não contém motor nem dados de jogo.
