@@ -94,6 +94,10 @@ finish:
     je native_list_efi
     cmp edi,57
     je native_list_games
+    cmp edi,58
+    je pc_query
+    cmp edi,59
+    je pc_query
     jmp halt
 firmware_finish:
     cmp edi,43

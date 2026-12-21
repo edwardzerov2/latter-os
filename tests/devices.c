@@ -7,11 +7,23 @@
 static u32 regs[32768] ALIGNED(131072),selector;
 static int enabled,requests,mode=3,tail;
 static const u8 peer[]={2,0,0,0,0,2};
+static u8 index_reg,rtc_regs[12];
+static int rollover;
+static void out8(u16 port,u8 value){
+    assert(port==0x70 && value<12);
+    index_reg=value;
+}
+static u8 in8(u16 port){
+    assert(port==0x71);
+    if(index_reg==0 && rollover){rollover=0;return 0x59;}
+    return rtc_regs[index_reg];
+}
 static u32 in32(u16 p){
     assert(p==0xcfc);
     switch(selector&65535){
     case 0:return 0x12378086;
     case 0x800:return 0x100e8086;
+    case 0x808:return 0x02000001;
     case 0x810:return PTR(regs);
     case 0x1000:return 0x70208086;
     case 0x1020:return 0xc001;
@@ -80,6 +92,25 @@ static int key_event(int mod,int code){
 int main(void){
     regs[0x5400/4]=0x03020102;regs[0x5404/4]=0x80000504;regs[2]=2;
     devices_init();
+    u8 buf[70]={0};
+    assert(devices_lspci(buf,68)==-1);
+    assert(devices_lspci(buf,69)==69 && buf[69]==0);
+    assert(!memcmp(buf+23,"00:01.0 8086:100e 0200\n",23));
+    assert(devices_rtc(buf,8)==0);
+    rtc_regs[4]=0x12;
+    assert(devices_rtc(buf,9)==9&&!memcmp(buf,"00:00:00\n",9));
+    rtc_regs[4]=0x92;
+    assert(devices_rtc(buf,9)==9&&!memcmp(buf,"12:00:00\n",9));
+    rtc_regs[11]=6;rtc_regs[4]=23;rtc_regs[2]=58;rtc_regs[0]=57;
+    assert(devices_rtc(buf,9)==9&&!memcmp(buf,"23:58:57\n",9));
+    rtc_regs[11]=2;rtc_regs[4]=0x21;rtc_regs[2]=0x50;rtc_regs[0]=0;
+    rollover=1;
+    assert(devices_rtc(buf,9)==9&&!memcmp(buf,"21:50:00\n",9));
+    rtc_regs[2]=0x2a;
+    assert(!devices_rtc(buf,9));
+    rtc_regs[2]=0;rtc_regs[10]=128;
+    assert(!devices_rtc(buf,9));
+    puts("RTC: BCD, binary, rollover and timeout OK; PCI: IDs and capacity OK");
     assert(enabled==2 && devices_usb() && devices_link());
     assert(requests==6 && ep==1 && addr==1 && qh[1]==PTR(td));
     assert(key_event(0,4)=='a' && key_event(0,4)==0);

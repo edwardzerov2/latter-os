@@ -6,6 +6,8 @@
 #define PACKED __attribute__((packed))
 #define barrier() __asm__ volatile("mfence" ::: "memory")
 #ifdef MODEL
+static u8 in8(u16);
+static void out8(u16,u8);
 static u16 in16(u16);
 static void out16(u16,u16);
 static u32 in32(u16);

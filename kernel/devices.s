@@ -50,3 +50,27 @@ notice link_up, "E1000 | link ativo | 10.0.2.15/24"
 notice no_net, "E1000 indisponivel ou sem link"
 notice hid_up, "UHCI | teclado HID configurado"
 notice no_usb, "UHCI | teclado indisponivel"
+
+.pushsection .bss
+pc_buffer: .skip 5888    # 256 PCI functions * 23 bytes
+.popsection
+pc_query:
+    cmp byte ptr [rip+lab_mode],0
+    je pc_lab_only
+    cmp edi,58
+    lea rdi,[rip+pc_buffer]
+    mov esi,5888
+    jne .pc_list
+    device_call devices_rtc
+    jmp .pc_output
+.pc_list:
+    device_call devices_lspci
+.pc_output:
+    test eax,eax
+    jle pc_unavailable
+    mov edx,eax
+    lea rsi,[rip+pc_buffer]
+    call write_all
+    jmp run_shell
+notice pc_lab_only, "Use o modo lab para rtc e lspci."
+notice pc_unavailable, "Dispositivo indisponivel."

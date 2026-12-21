@@ -4,7 +4,7 @@ static int lab;
 static D cfg,flbase;
 static volatile D *nic;
 static unsigned usb_step,net_tail,net_head;
-static const char script[]="usb\rnet\rping\rhalt\r";
+static const char script[]="rtc\rlspci\rusb\rnet\rping\rhalt\r";
 static void model_keyboard(void){
     if(!flbase)return;
     D *frame=(D *)(uintptr_t)flbase;
@@ -63,7 +63,16 @@ static void model_wire(void){
 static int lab_io(greg_t *r){
     B *pc=(B *)r[REG_RIP];
     W port=r[REG_RDX];
-    if(*pc==0xef){
+    static B index_reg;
+    if(*pc==0xe6 && pc[1]==0x70){
+        index_reg=(B)r[REG_RAX];
+        r[REG_RIP]++;
+    }else if(*pc==0xe4 && pc[1]==0x71){
+        static const B rtc[12]={[0]=0x56,[2]=0x34,[4]=0x12,[11]=2};
+        assert(index_reg<12);
+        r[REG_RAX]=(r[REG_RAX]&~255LL)|rtc[index_reg];
+        r[REG_RIP]++;
+    }else if(*pc==0xef){
         if(port==0xcf8)cfg=r[REG_RAX];
         else if(port==0xc008)flbase=r[REG_RAX];
         else return 0;
@@ -71,6 +80,7 @@ static int lab_io(greg_t *r){
         switch(cfg&65535){
         case 0:r[REG_RAX]=0x12378086;break;
         case 0x800:r[REG_RAX]=0x100e8086;break;
+        case 0x808:r[REG_RAX]=0x02000001;break;
         case 0x810:r[REG_RAX]=(uintptr_t)nic;break;
         case 0x1000:r[REG_RAX]=0x70208086;break;
         case 0x1020:r[REG_RAX]=0xc001;break;

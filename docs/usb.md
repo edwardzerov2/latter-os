@@ -81,3 +81,16 @@ WASD controla a direção e Q volta ao terminal. A saída serial usa ANSI.
 
 O framebuffer interpreta `ESC [ H` para voltar à primeira célula a cada
 quadro, mantendo o tabuleiro na mesma posição na tela.
+
+## Relógio e PCI no laboratório
+
+Inicie com `make qemu-lab` e digite `lab` no console UEFI. Use `rtc` para
+consultar a hora do CMOS em HH:MM:SS, sem conversão de fuso. A leitura
+espera duas amostras iguais e desiste após oito tentativas. O relógio
+não é ajustado pelo kernel.
+
+Use `lspci` para consultar o barramento 00. Por exemplo, em
+`00:01.0 8086:100e 0200`, o primeiro campo indica barramento, slot e função,
+o segundo identifica fabricante e dispositivo, e o último contém classe
+e subclasse em hexadecimal. O endereço varia conforme a configuração.
+A consulta não percorre pontes nem altera a configuração dos dispositivos.
