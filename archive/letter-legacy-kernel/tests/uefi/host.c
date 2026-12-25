@@ -1,0 +1,174 @@
+// Linux-only test harness for the locally built PE. No hardware access.
+// Firmware callbacks use the Microsoft ABI. User-mode port faults are
+// interpreted against fake devices; unknown instructions fail the test.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <ucontext.h>
+#include <unistd.h>
+#define EFI __attribute__((ms_abi))
+typedef uint64_t U;
+typedef uint32_t D;
+typedef uint16_t W;
+typedef unsigned char B;
+static U q(const B *p) { U x; memcpy(&x,p,8); return x; }
+static D d(const B *p) { D x; memcpy(&x,p,4); return x; }
+static W w(const B *p) { W x; memcpy(&x,p,2); return x; }
+typedef U (EFI *Entry)(void *,void *);
+static Entry load(void) {
+    FILE *file=fopen("build/usb/BOOTX64.EFI","rb");
+    assert(file);
+    B raw[65536];
+    size_t len=fread(raw,1,sizeof raw,file);
+    fclose(file);
+    assert(len>512 && len<sizeof raw && w(raw)==0x5a4d);
+    U off=d(raw+60);
+    assert(off+264<len);
+    B *pe=raw+off, *opt=pe+24;
+    assert(d(pe)==0x4550 && w(pe+4)==0x8664 && w(opt)==0x20b && w(opt+68)==10);
+    U sz=d(opt+56);
+    assert(sz>0 && sz<(16<<20));
+    B *mem=mmap(0,sz,PROT_READ|PROT_WRITE,MAP_ANONYMOUS|MAP_PRIVATE,-1,0);
+    assert(mem!=MAP_FAILED);
+    U delta=(uintptr_t)mem-q(opt+24);
+    assert(delta);
+    B *sec=opt+w(pe+20);
+    for(int i=0;i<w(pe+6);i++){
+        B *s=sec+40*i;
+        assert(s+40<=raw+len);
+        U size=d(s+16), rva=d(s+12), start=d(s+20);
+        assert(start+size<=len && rva+size<=sz && rva+d(s+8)<=sz);
+        memcpy(mem+rva,raw+start,size);
+    }
+    U r=d(opt+152), end=r+d(opt+156);
+    assert(r<end && end<=sz);
+    while(r<end){
+        U page=d(mem+r), n=d(mem+r+4);
+        assert(n>=8 && n<=end-r);
+        for(U i=8;i<n;i+=2){
+            W fix=w(mem+r+i);
+            if(!fix) continue;
+            U pos=page+(fix&4095);
+            assert((fix>>12)==10 && pos+8<=sz);
+            U value=q(mem+pos)+delta;
+            memcpy(mem+pos,&value,8);
+        }
+        r+=n;
+    }
+    for(int i=0;i<w(pe+6);i++){
+        B *s=sec+40*i;
+        if(d(s+36)&0x20000000)
+            assert(!mprotect(mem+d(s+12),d(s+8),PROT_READ|PROT_EXEC));
+    }
+    return (Entry)(mem+d(opt+16));
+}
+
+static void *table[16], *bs[41], *in[3], *out[7], *gop[4];
+static D pixels[656*480], info[]={0,640,480,1,0,0,0,0,656};
+static U mode[]={1,(U)info,sizeof info,(U)pixels,sizeof pixels};
+static const char *keys;
+static char display[16384], serial[16384];
+static int nd,ns,ready,attempts,maps,clears,exited,failed_map;
+static EFI U watchdog(U t,U code,U n,void *p){
+    assert(!t&&!code&&!n&&!p);return 0;
+}
+static EFI U clear(void *self){assert(self==out&&!exited);clears++;return 0;}
+static EFI U output(void *self,W *str){
+    assert(self==out&&!exited && nd<16000 && !str[1]);
+    display[nd++]=str[0];return 0;
+}
+static EFI U next(void *self,W *k){
+    assert(self==in&&!exited);
+    if(!ready) return 0x8000000000000006ULL;
+    ready=0;
+    assert(*keys);
+    k[0]=0;k[1]=*keys++;return 0;
+}
+static EFI U waitkey(U n,void **event,U *index){
+    assert(n==1 && event[0]==in && !exited);
+    ready=1;*index=0;return 0;
+}
+static EFI U locate(void *id,void *reg,void **result){
+    assert(d(id)==0x9042a9de && !reg && !exited);
+    *result=gop;return 0;
+}
+static EFI U getmap(U *size,void *map,U *key,U *desc,D *version){
+    assert(*size>=4096 && map && !exited);
+    *desc=48;*key=++maps;*version=1;*size=48;
+    return failed_map ? 0x8000000000000005ULL : 0;
+}
+static EFI U leave(void *handle,U key){
+    assert(handle==table && key==(U)maps && !exited);
+    if(!attempts++)return 0x8000000000000002ULL;
+    exited=1;return 0;
+}
+
+static sigjmp_buf stopped;
+static const B scans[]={0x12,0x2e,0x23,0x18,0x39,0x19,0x1f,0x03,0x1c,
+                         0x23,0x1e,0x26,0x14,0x1c,0};
+static int scan, steps;
+static const char *rx;
+static void emulate(int sig,siginfo_t *unused,void *ctx){
+    (void)sig;(void)unused;
+    greg_t *r=((ucontext_t*)ctx)->uc_mcontext.gregs;
+    B op=*(B*)r[REG_RIP];
+    if(!exited || ++steps>100000) _exit(91);
+    W port=r[REG_RDX];
+    B val=r[REG_RAX];
+    switch(op){
+        case 0xfa:break; // cli
+        case 0xf4:siglongjmp(stopped,1); // hlt
+        case 0xec: // in al,dx
+            if(port==0x3fd) val=32+!!*rx;
+            else if(port==0x3f8 && *rx)val=*rx++;
+            else if(port==0x64)val=!!scans[scan];
+            else if(port==0x60 && scans[scan])val=scans[scan++];
+            else _exit(92);
+            r[REG_RAX]=(r[REG_RAX]&~255LL)|val;
+            break;
+        case 0xee: // out dx,al
+            if(port==0x3f8 && val!=1 && ns<16000)serial[ns++]=val;
+            else if(port<0x3f8 || port>0x3ff)_exit(93);
+            break;
+        default:_exit(94);
+    }
+    r[REG_RIP]++;
+}
+int main(void){
+    struct sigaction sa={.sa_sigaction=emulate,.sa_flags=SA_SIGINFO};
+    assert(!sigaction(SIGSEGV,&sa,0));
+    alarm(8);
+    table[6]=in;table[8]=out;table[12]=bs;
+    in[1]=next;in[2]=in;out[1]=output;out[6]=clear;
+    bs[32]=watchdog;bs[12]=waitkey;bs[40]=locate;bs[7]=getmap;bs[29]=leave;
+    gop[3]=mode;
+    Entry entry=load();
+    keys="help\rstatus\recho abx\bc\rfoo\025echo ok\runknown\rclear\rexit\r";
+    assert(entry(table,table)==0 && !*keys && !exited && clears==2);
+    assert(strstr(display,"UEFI ativo") && strstr(display,"\r\nabc\r\n") &&
+        strstr(display,"\r\nok\r\n") && strstr(display,"Comando desconhecido"));
+    puts("PE relocations, EFI keyboard, help, echo, editing, clear and exit OK");
+    failed_map=1;keys="boot\rexit\r";entry=load();
+    assert(entry(table,table)==0 && !exited && strstr(display,"Falha no mapa"));
+    failed_map=0;keys="boot\r";entry=load();
+    rx="status\recho serial\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\rhelp\r";
+    if(!sigsetjmp(stopped,1)){
+        entry(table,table);assert(0);
+    }
+    assert(exited && attempts==2 && !*keys && !*rx && !scans[scan]);
+    assert(strstr(serial,"kernel ativo") && strstr(serial,"\r\nserial\r\n")
+        && strstr(serial,"\r\nps2\r\n") && strstr(serial,"CPU parada."));
+    int ink=0;
+    for(unsigned i=0;i<656*480;i++){
+        assert(pixels[i]==0x171717 || pixels[i]==0xdadada || pixels[i]==0xaaaaaa);
+        if(pixels[i]==0xdadada)ink++;
+    }
+    assert(ink>500);
+    puts("ExitBootServices retry, simulated COM1, PS/2, GOP scrolling and halt OK");
+}

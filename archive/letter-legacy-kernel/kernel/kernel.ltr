@@ -1,0 +1,114 @@
+Dear Kernel,
+
+    # Fixed-length command names are compared against the first word.
+    Define Match(line: Int[], n: Int, offset: Int, size: Int): Int,
+        Keep commands: String = "helpechoclearaboutbootexithaltstatus".
+        If n != size, Return 0. End.
+        Let i: Int = 0.
+        While i < n,
+            If line[i] != commands[offset+i], Return 0. End.
+            i = i+1.
+        End.
+        Return 1.
+    End.
+
+    Define Banner(): Int,
+        If Native(),
+            Say "Latter / kernel x86-64".
+            Say "TTY0  PS/2 + COM1    |    help para comandos".
+        Otherwise,
+            Say "Latter / UEFI x86-64".
+            Say "TTY0  console do firmware    |    help para comandos".
+            Say "USB via UEFI. Apos boot, use teclado PS/2 ou serial COM1."
+        End.
+        Return 0.
+    End.
+
+    Define Dispatch(line: Int[], n: Int): Int,
+        Let k: Int = 0.
+        While k < n And line[k] != ' ', k = k+1. End.
+        If k == 0, Return 0. End.
+        If Match(line,k,0,4),
+            Say "help  echo TEXTO  clear  about  status".
+            If Native(),
+                Say "halt  para o processador (reinicie para sair)".
+            Otherwise,
+                Say "exit  volta ao firmware".
+                Say "boot  inicia o kernel nativo, sem driver USB".
+            End.
+            Return 0.
+        End.
+        If Match(line,k,4,4),
+            k = k+1.
+            While k < n, Put line[k]. k = k+1. End.
+            Put 10.
+            Return 0.
+        End.
+        If k != n, Say "Argumento inesperado." Return 0. End.
+        If Match(line,k,8,5),
+            Put 12.
+            Return Banner().
+        End.
+        If Match(line,k,13,5),
+            Say "Latter | Mailman | x86-64 | terminal experimental".
+            Return 0.
+        End.
+        If Match(line,k,18,4) And Not Native(), Return 42. End.
+        If Match(line,k,22,4) And Not Native(), Return 1. End.
+        If Match(line,k,26,4) And Native(),
+            Say "CPU parada."
+            Return 1.
+        End.
+        If Match(line,k,30,6),
+            If Native(),
+                Say "kernel ativo | sem Boot Services | polling".
+            Otherwise,
+                Say "UEFI ativo | teclado do firmware".
+            End.
+            Return 0.
+        End.
+        Say "Comando desconhecido. Digite help."
+        Return 0.
+    End.
+
+    Let line: Int[128].
+    Let count: Int = 0.
+    Let previous: Int = 0.
+    Let result: Int = Banner().
+    Put "latter> ".
+    While 1,
+        Keep key: Int = Ask().
+        If key < 0, Return 0. End.
+        If key == 10 And previous == 13,
+            previous = 0.
+            Continue.
+        End.
+        previous = key.
+        If key == 13 Or key == 10,
+            Put 10.
+            result = Dispatch(line,count).
+            If result == 42, Return 42. End.
+            If result, Return 0. End.
+            count = 0.
+            Put "latter> ".
+            Continue.
+        End.
+        If key == 8 Or key == 127 Or key == 21,
+            While count,
+                count = count-1.
+                Put 8. Put ' '. Put 8.
+                If key != 21, Break. End.
+            End.
+            Continue.
+        End.
+        If key >= 32 And key <= 126 And count < Len(line),
+            If key != 32 Or count,
+                line[count] = key.
+                count = count+1.
+                Put key.
+            End.
+        End.
+    End.
+
+Sincerely,
+    Developer.

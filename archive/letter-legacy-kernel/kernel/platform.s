@@ -1,0 +1,256 @@
+.intel_syntax noprefix
+# Microsoft x64 calling convention at the UEFI boundary. R10 holds argument 5.
+.macro firmware offset
+    push rbp
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 48
+    mov [rsp+32], r10
+    call [rax+\offset]
+    mov rsp, rbp
+    pop rbp
+.endm
+
+.data
+# One real DIR64 relocation also lets firmware relocate this PE image.
+.align 8
+stack_address: .quad stack_end
+.bss
+.align 16
+image_handle: .skip 8
+firmware_rsp: .skip 8
+services: .skip 8
+console_in: .skip 8
+console_out: .skip 8
+event_index: .skip 8
+timeout_remaining: .skip 8
+key: .skip 4
+wide: .skip 4
+native_mode: .skip 1
+.align 16
+map_key: .skip 8
+map_size: .skip 8
+desc_size: .skip 8
+desc_version: .skip 8
+memory_map: .skip 262144
+.align 16
+kernel_stack: .skip 1048576
+stack_end:
+
+.text
+.global efi_main
+efi_main:
+    push rbp
+    push rbx
+    push rdi
+    push rsi
+    push r12
+    push r13
+    push r14
+    push r15
+    cld
+    mov [rip+firmware_rsp], rsp
+    mov [rip+image_handle], rcx
+    mov rax, [rdx+48]
+    mov [rip+console_in], rax
+    mov rax, [rdx+64]
+    mov [rip+console_out], rax
+    mov rax, [rdx+96]
+    mov [rip+services], rax
+    mov byte ptr [rip+native_mode], 0
+    xor ecx, ecx
+    xor edx, edx
+    xor r8d, r8d
+    xor r9d, r9d
+    firmware 256                  # SetWatchdogTimer(0,0,0,NULL)
+    mov al, 12
+    call put_byte
+run_shell:
+    mov rsp, [rip+stack_address]
+    call .F0
+    xor edi, edi
+finish:
+    mov rsp, [rip+stack_address]
+    cmp byte ptr [rip+native_mode], 0
+    jne halt
+    cmp edi, 42
+    je handoff
+    mov rsp, [rip+firmware_rsp]
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rsi
+    pop rdi
+    pop rbx
+    pop rbp
+    xor eax, eax
+    ret
+halt:
+    cli
+    hlt
+    jmp halt
+
+handoff:
+    call find_screen
+    mov ebx, 3
+map_retry:
+    mov qword ptr [rip+map_size], 262144
+    lea rcx, [rip+map_size]
+    lea rdx, [rip+memory_map]
+    lea r8, [rip+map_key]
+    lea r9, [rip+desc_size]
+    lea r10, [rip+desc_version]
+    mov rax, [rip+services]
+    firmware 56                   # GetMemoryMap
+    test rax, rax
+    jnz map_failed
+    mov rcx, [rip+image_handle]
+    mov rdx, [rip+map_key]
+    mov rax, [rip+services]
+    firmware 232                  # ExitBootServices
+    test rax, rax
+    jz native_start
+    dec ebx
+    jnz map_retry
+map_failed:
+    # Boot services can be partially shut down after an exit attempt.
+    # Do not use any console protocol after that attempt.
+    cmp ebx, 3
+    jne halt
+    lea rsi, [rip+map_message]
+    mov edx, OFFSET map_message_len
+    call write_all
+    jmp run_shell
+native_start:
+    cli
+    cld
+    mov byte ptr [rip+native_mode], 1
+    call serial_init
+    mov al, 12
+    call put_byte
+    jmp run_shell
+
+read_byte:
+    cmp byte ptr [rip+native_mode], 0
+    jne native_read
+    cmp rax, -1
+    je read_key
+    test rax, rax
+    js input_error
+    cmp rax, 2147483647
+    jg input_error
+    mov [rip+timeout_remaining], rax
+read_timed_key:
+    mov rcx, [rip+console_in]
+    mov rax, rcx
+    lea rdx, [rip+key]
+    firmware 8                    # ReadKeyStroke
+    test rax, rax
+    jz timed_got_key
+    mov rdx, 0x8000000000000006    # EFI_NOT_READY
+    cmp rax, rdx
+    jne input_error
+    cmp qword ptr [rip+timeout_remaining], 0
+    je timed_out
+    mov ecx, 1000                  # Stall for one millisecond
+    mov rax, [rip+services]
+    firmware 248                  # Stall
+    test rax, rax
+    jnz input_error
+    dec qword ptr [rip+timeout_remaining]
+    jmp read_timed_key
+read_key:
+    mov rcx, [rip+console_in]
+    mov rax, rcx
+    lea rdx, [rip+key]
+    firmware 8                    # ReadKeyStroke
+    test rax, rax
+    jz got_key
+    mov rdx, 0x8000000000000006    # EFI_NOT_READY
+    cmp rax, rdx
+    jne input_error
+    mov ecx, 1
+    mov rdx, [rip+console_in]
+    add rdx, 16
+    lea r8, [rip+event_index]
+    mov rax, [rip+services]
+    firmware 96
+    test rax, rax
+    jz read_key
+input_error:
+    mov rax, -1
+    ret
+got_key:
+    movzx eax, word ptr [rip+key+2]
+    test eax, eax
+    jz read_key
+    ret
+timed_got_key:
+    movzx eax, word ptr [rip+key+2]
+    test eax, eax
+    jnz timed_return
+    cmp qword ptr [rip+timeout_remaining], 0
+    je timed_out
+    mov ecx, 1000
+    mov rax, [rip+services]
+    firmware 248
+    test rax, rax
+    jnz input_error
+    dec qword ptr [rip+timeout_remaining]
+    jmp read_timed_key
+timed_out:
+    mov rax, -2
+timed_return:
+    ret
+
+write_all:
+    test rdx, rdx
+    jz 2f
+1:  lodsb
+    push rdx
+    push rsi
+    call put_byte
+    pop rsi
+    pop rdx
+    dec rdx
+    jnz 1b
+2:  ret
+put_byte:
+    cmp al, 10
+    jne output
+    mov al, 13
+    call output
+    mov al, 10
+output:
+    cmp byte ptr [rip+native_mode], 0
+    jne native_out
+    mov rcx, [rip+console_out]
+    cmp al, 12
+    je clear
+    movzx eax, al
+    mov [rip+wide], eax
+    lea rdx, [rip+wide]
+    mov rax, rcx
+    firmware 8                    # OutputString
+    ret
+clear:
+    mov rax, rcx
+    firmware 48
+    ret
+bounds_error:
+division_error:
+    lea rsi, [rip+panic]
+    mov edx, OFFSET panic_len
+    call write_all
+    xor edi, edi
+    jmp finish
+.section .rodata
+map_message: .ascii "Falha no mapa de memoria UEFI.\n"
+.equ map_message_len, .-map_message
+panic: .ascii "Kernel: indice invalido ou divisao por zero.\n"
+.equ panic_len, .-panic
+.text
+.include "bootstrap/x86_64/print.s"
+.include "kernel/console.s"
+.include "kernel/screen.s"
