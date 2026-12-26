@@ -65,7 +65,7 @@ build/usb/latter-uefi.img: build/usb/BOOTX64.EFI build/usb/GAMES/SNAKE.EFI tools
 	$(PYTHON) tools/usb_image.py build/usb/BOOTX64.EFI build/usb/GAMES/SNAKE.EFI
 	cd build/usb && sha256sum BOOTX64.EFI GAMES/SNAKE.EFI latter-uefi.img > SHA256SUMS
 
-build/usb/Latter-USB.zip: build/usb/latter-uefi.img docs/usb.md tools/usb_zip.py
+build/usb/Latter-USB.zip: build/usb/latter-uefi.img docs/usb.md docs/usb.pt.md docs/usb.es.md tools/usb_zip.py
 	$(PYTHON) tools/usb_zip.py
 
 test-usb: usb test-runtime

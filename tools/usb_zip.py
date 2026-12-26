@@ -8,7 +8,9 @@ files = {
     'EFI/BOOT/BOOTX64.EFI': folder/'BOOTX64.EFI',
     'EFI/GAMES/SNAKE.EFI': folder/'GAMES/SNAKE.EFI',
     'latter-uefi.img': folder/'latter-uefi.img',
-    'LEIA-ME.md': Path('docs/usb.md'),
+    'README.md': Path('docs/usb.md'),
+    'LEIA-ME.md': Path('docs/usb.pt.md'),
+    'LEE-ME.md': Path('docs/usb.es.md'),
 }
 sums = []
 with ZipFile(folder/'Latter-USB.zip','w') as archive:
